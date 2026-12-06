@@ -866,6 +866,7 @@ export default class SalaryPage {
             * { box-sizing: border-box; }
             body { margin: 0; color: #0f172a; font: 9pt/1.55 Inter, "Noto Sans Khmer", "Khmer OS System", sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             .report-header { padding-bottom: 12px; border-bottom: 2px solid #0f172a; text-align: center; }
+            .report-brand { display: flex; align-items: center; justify-content: center; gap: 12px; }
             .school-name { margin: 0 0 4px; color: #b45309; font-size: 15pt; font-weight: 700; }
             h1 { margin: 0; font-size: 14pt; line-height: 1.55; }
             .period { margin: 5px 0 0; color: #475569; font-size: 10pt; font-weight: 600; }
@@ -903,8 +904,13 @@ export default class SalaryPage {
         </head>
         <body>
           <header class="report-header">
-            <p class="school-name">Sala Smart</p>
-            <h1>របាយការណ៍ប្រាក់ខែគ្រូ បុគ្គលិក និងចំណាយសាលា</h1>
+            <div class="report-brand">
+              <img src="${window.location.origin}/images/sala-smart-logo.jpg" alt="Sala Smart" style="width: 54px; height: 54px; object-fit: cover; border-radius: 50%; border: 1.5px solid #D97706;">
+              <div>
+                <p class="school-name">Sala Smart</p>
+                <h1>របាយការណ៍ប្រាក់ខែគ្រូ បុគ្គលិក និងចំណាយសាលា</h1>
+              </div>
+            </div>
             <p class="period">${escapeHtml(monthLabel)}</p>
             <p class="generated">កាលបរិច្ឆេទបង្កើត / Generated: ${escapeHtml(generatedDate)}</p>
           </header>

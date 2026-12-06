@@ -359,6 +359,7 @@ export default class ScorePage {
               print-color-adjust: exact;
             }
             .report-header { padding-bottom: 10px; border-bottom: 2px solid #0f172a; text-align: center; }
+            .report-brand { display: flex; align-items: center; justify-content: center; gap: 12px; }
             .school-name { margin: 0 0 3px; color: #b45309; font-size: 15pt; font-weight: 700; }
             h1 { margin: 0; font-size: 13pt; line-height: 1.5; }
             .report-meta {
@@ -418,8 +419,13 @@ export default class ScorePage {
         </head>
         <body>
           <header class="report-header">
-            <p class="school-name">Sala Smart</p>
-            <h1>តារាងពិន្ទុ និងចំណាត់ថ្នាក់សិស្សប្រចាំខែ</h1>
+            <div class="report-brand">
+              <img src="${window.location.origin}/images/sala-smart-logo.jpg" alt="Sala Smart" style="width: 54px; height: 54px; object-fit: cover; border-radius: 50%; border: 1.5px solid #D97706;">
+              <div>
+                <p class="school-name">Sala Smart</p>
+                <h1>តារាងពិន្ទុ និងចំណាត់ថ្នាក់សិស្សប្រចាំខែ</h1>
+              </div>
+            </div>
             <div class="report-meta">
               <span>ថ្នាក់ / Class: <strong>${escapeHtml(report.className)}</strong></span>
               <span>គ្រូបន្ទុកថ្នាក់ / Homeroom Teacher: <strong>${escapeHtml(report.teacherName)}</strong></span>

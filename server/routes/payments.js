@@ -23,16 +23,46 @@ function parseUsdAmount(value) {
   return { amountUsd: amountCents / 100, amountCents };
 }
 
+function getId(value) {
+  return value?._id ? value._id.toString() : value?.toString();
+}
+
+function centsToUsd(cents) {
+  return Math.round(cents || 0) / 100;
+}
+
 router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'), async (req, res) => {
   try {
     if (!req.user.schoolId) {
       return res.status(403).json({ error: 'Your account is not assigned to a school' });
     }
-    const classIds = await Class.find({ schoolId: req.user.schoolId }).distinct('_id');
-    const studentIds = await Student.find({ classId: { $in: classIds } }).distinct('_id');
-    const [invoices, requests, charges] = await Promise.all([
-      Invoice.find({ studentId: { $in: studentIds } })
-        .select('amountCents discountCents paidCents')
+    const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      return res.status(400).json({ error: 'Month must use YYYY-MM format' });
+    }
+
+    const classes = await Class.find({ schoolId: req.user.schoolId })
+      .populate('teacherId', 'name')
+      .sort({ gradeLevel: 1, section: 1 })
+      .lean();
+    const classIds = classes.map(classDoc => classDoc._id);
+    const students = await Student.find({ classId: { $in: classIds } })
+      .select('nameKh nameEn code classId status')
+      .lean();
+    const studentIds = students.map(student => student._id);
+    const monthStart = month ? new Date(`${month}-01T00:00:00.000Z`) : null;
+    const monthEnd = month ? new Date(monthStart) : null;
+    if (monthEnd) monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
+    const dateFilter = month ? { $gte: monthStart, $lt: monthEnd } : null;
+    const invoiceFilter = { classId: { $in: classIds } };
+    const chargeFilter = { schoolId: req.user.schoolId };
+    if (month) {
+      invoiceFilter.month = month;
+      chargeFilter.createdAt = dateFilter;
+    }
+    const [invoices, requests, charges, payments] = await Promise.all([
+      Invoice.find(invoiceFilter)
+        .select('number studentId classId month amountCents discountCents paidCents')
         .lean(),
       PaymentRequest.find({ schoolId: req.user.schoolId })
         .populate('parentId', 'name')
@@ -55,13 +85,170 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
         })
         .sort({ requestedAt: -1 })
         .lean(),
-      StudentFeeCharge.find({ schoolId: req.user.schoolId })
+      StudentFeeCharge.find(chargeFilter)
         .populate('studentId', 'code nameKh nameEn')
         .populate('classId', 'name gradeLevel section')
         .populate('assignedByTeacherId', 'name')
         .sort({ createdAt: -1 })
         .lean(),
+      Payment.find({
+        studentId: { $in: studentIds },
+        status: { $in: ['paid', 'verified'] },
+        voided: { $ne: true },
+        ...(month ? { paidAt: dateFilter } : {}),
+      })
+        .populate('studentId', 'code nameKh nameEn classId')
+        .populate('invoiceId', 'number month amountCents discountCents paidCents classId')
+        .populate({
+          path: 'studentFeeChargeId',
+          select: 'itemNameKm itemNameEn category totalAmountUsd paidAmountUsd remainingAmountUsd classId assignedByTeacherId',
+          populate: [
+            { path: 'classId', select: 'name gradeLevel section' },
+            { path: 'assignedByTeacherId', select: 'name' },
+          ],
+        })
+        .sort({ paidAt: -1 })
+        .lean(),
     ]);
+
+    const includedInvoiceIds = new Set(invoices.map(invoice => getId(invoice._id)));
+    const includedChargeIds = new Set(charges.map(charge => getId(charge._id)));
+    const studentsByClass = new Map();
+    students.forEach(student => {
+      const classId = getId(student.classId);
+      if (!studentsByClass.has(classId)) studentsByClass.set(classId, []);
+      studentsByClass.get(classId).push(student);
+    });
+    const invoicesByClass = new Map();
+    invoices.forEach(invoice => {
+      const classId = getId(invoice.classId);
+      if (!invoicesByClass.has(classId)) invoicesByClass.set(classId, []);
+      invoicesByClass.get(classId).push(invoice);
+    });
+    const chargesByClass = new Map();
+    charges.forEach(charge => {
+      const classId = getId(charge.classId);
+      if (!chargesByClass.has(classId)) chargesByClass.set(classId, []);
+      chargesByClass.get(classId).push(charge);
+    });
+    const classBreakdown = classes.map(classDoc => {
+      const classId = getId(classDoc._id);
+      const classInvoices = invoicesByClass.get(classId) || [];
+      const classCharges = chargesByClass.get(classId) || [];
+      const tuitionCollectedCents = classInvoices.reduce(
+        (sum, invoice) => sum + (invoice.paidCents || 0),
+        0
+      );
+      const tuitionRemainingCents = classInvoices.reduce(
+        (sum, invoice) => sum + Math.max(
+          0,
+          invoice.amountCents - (invoice.discountCents || 0) - (invoice.paidCents || 0)
+        ),
+        0
+      );
+      const categoryTotals = {
+        uniform: { collectedCents: 0, remainingCents: 0 },
+        material: { collectedCents: 0, remainingCents: 0 },
+        exam: { collectedCents: 0, remainingCents: 0 },
+      };
+      const transactions = [];
+
+      classCharges.forEach(charge => {
+        const categoryTotal = categoryTotals[charge.category];
+        if (!categoryTotal) return;
+        const paidAmount = Number(charge.paidAmountUsd || 0);
+        const remainingAmount = Number(charge.remainingAmountUsd || 0);
+        categoryTotal.collectedCents += Math.round(paidAmount * 100);
+        categoryTotal.remainingCents += Math.round(remainingAmount * 100);
+        transactions.push({
+          transactionType: 'charge',
+          date: charge.createdAt,
+          studentName: charge.studentId?.nameKh || charge.studentId?.nameEn || charge.studentId?.code || '',
+          sourceCategory: charge.category,
+          itemDescription: `${charge.itemNameKm || ''}${charge.itemNameEn ? ` / ${charge.itemNameEn}` : ''}`.trim(),
+          assignedByTeacher: charge.assignedByTeacherId?.name || '',
+          paidAmount,
+          remainingAmount,
+          status: charge.status,
+        });
+      });
+
+      payments.forEach(payment => {
+        const invoice = payment.invoiceId;
+        const charge = payment.studentFeeChargeId;
+        const invoiceClassId = getId(invoice?.classId);
+        const chargeClassId = getId(charge?.classId);
+        const belongsToClass = invoice
+          ? includedInvoiceIds.has(getId(invoice._id)) && invoiceClassId === classId
+          : charge
+            && includedChargeIds.has(getId(charge._id))
+            && chargeClassId === classId;
+        if (!belongsToClass) return;
+        const isTuition = Boolean(invoice);
+        const category = isTuition ? 'tuition' : charge.category;
+        const remainingAmount = isTuition
+          ? centsToUsd(Math.max(
+            0,
+            invoice.amountCents - (invoice.discountCents || 0) - (invoice.paidCents || 0)
+          ))
+          : Number(charge.remainingAmountUsd || 0);
+        transactions.push({
+          transactionType: 'payment',
+          date: payment.paidAt,
+          studentName: payment.studentId?.nameKh
+            || payment.studentId?.nameEn
+            || payment.studentId?.code
+            || '',
+          sourceCategory: category,
+          itemDescription: isTuition
+            ? `Tuition${invoice.month ? ` - ${invoice.month}` : ''} (${invoice.number || ''})`
+            : `${charge.itemNameKm || ''}${charge.itemNameEn ? ` / ${charge.itemNameEn}` : ''}`.trim(),
+          assignedByTeacher: charge?.assignedByTeacherId?.name || '',
+          paidAmount: centsToUsd(payment.amountCents),
+          remainingAmount,
+          status: payment.status,
+        });
+      });
+
+      const uniformCollectedCents = categoryTotals.uniform.collectedCents;
+      const uniformRemainingCents = categoryTotals.uniform.remainingCents;
+      const materialCollectedCents = categoryTotals.material.collectedCents;
+      const materialRemainingCents = categoryTotals.material.remainingCents;
+      const examCollectedCents = categoryTotals.exam.collectedCents;
+      const examRemainingCents = categoryTotals.exam.remainingCents;
+      const tuitionCollected = centsToUsd(tuitionCollectedCents);
+      const tuitionRemaining = centsToUsd(tuitionRemainingCents);
+      const uniformCollected = centsToUsd(uniformCollectedCents);
+      const uniformRemaining = centsToUsd(uniformRemainingCents);
+      const materialCollected = centsToUsd(materialCollectedCents);
+      const materialRemaining = centsToUsd(materialRemainingCents);
+      const examCollected = centsToUsd(examCollectedCents);
+      const examRemaining = centsToUsd(examRemainingCents);
+      transactions.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+      return {
+        classId,
+        className: classDoc.name,
+        teacherName: classDoc.teacherId?.name || '',
+        studentCount: (studentsByClass.get(classId) || [])
+          .filter(student => student.status === 'active').length,
+        tuitionCollected,
+        tuitionRemaining,
+        uniformCollected,
+        uniformRemaining,
+        materialCollected,
+        materialRemaining,
+        examCollected,
+        examRemaining,
+        totalCollected: centsToUsd(
+          tuitionCollectedCents + uniformCollectedCents + materialCollectedCents + examCollectedCents
+        ),
+        totalRemaining: centsToUsd(
+          tuitionRemainingCents + uniformRemainingCents + materialRemainingCents + examRemainingCents
+        ),
+        transactions,
+      };
+    });
 
     const tuitionReceivedCents = invoices.reduce((sum, invoice) => sum + (invoice.paidCents || 0), 0);
     const tuitionRemainingCents = invoices.reduce((sum, invoice) =>
@@ -132,6 +319,8 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
         pendingRequestCount: requests.filter(request => request.status === 'pending').length,
       },
       requests: rows,
+      month,
+      classBreakdown,
       storeCharges: charges.map(charge => ({
         ...charge,
         totalAmountCents: Math.round(charge.totalAmountUsd * 100),

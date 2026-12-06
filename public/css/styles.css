@@ -6601,7 +6601,164 @@ textarea {
 }
 
 .tuition-income-table {
-  min-width: 1450px;
+  min-width: 1140px;
+  table-layout: fixed;
+}
+
+.tuition-income-table th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.tuition-income-table th:nth-child(1),
+.tuition-income-table td:nth-child(1) { width: 15%; }
+.tuition-income-table th:nth-child(2),
+.tuition-income-table td:nth-child(2) { width: 16%; }
+.tuition-income-table th:nth-child(3),
+.tuition-income-table td:nth-child(3) { width: 18%; }
+.tuition-income-table th:nth-child(4),
+.tuition-income-table td:nth-child(4) { width: 9%; }
+.tuition-income-table th:nth-child(5),
+.tuition-income-table td:nth-child(5) { width: 15%; }
+.tuition-income-table th:nth-child(6),
+.tuition-income-table td:nth-child(6) { width: 12%; }
+.tuition-income-table th:nth-child(7),
+.tuition-income-table td:nth-child(7) { width: 8%; }
+.tuition-income-table th:nth-child(8),
+.tuition-income-table td:nth-child(8) { width: 7%; }
+
+.tuition-income-table td {
+  padding: 10px 8px;
+  vertical-align: top;
+}
+
+.tuition-income-request-cell,
+.tuition-income-amount-summary {
+  display: table-cell;
+}
+
+.tuition-income-request-cell {
+  white-space: nowrap;
+}
+
+.tuition-income-request-number {
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tuition-income-request-status {
+  display: inline-flex;
+  margin-top: 5px;
+  white-space: nowrap;
+}
+
+.tuition-income-student-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.tuition-income-student-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tuition-income-class-pill {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.tuition-income-parent-name {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-grey);
+  font-size: 12px;
+}
+
+.tuition-income-category-badge {
+  margin-bottom: 5px;
+  white-space: nowrap;
+}
+
+.tuition-income-item-name,
+.tuition-income-assigned-by {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.tuition-income-item-name {
+  margin-bottom: 3px;
+}
+
+.tuition-income-assigned-by {
+  color: var(--color-grey);
+  font-size: 12px;
+}
+
+.tuition-income-period {
+  white-space: nowrap;
+}
+
+.tuition-income-amount-summary > * {
+  display: block;
+  margin-bottom: 3px;
+  white-space: nowrap;
+}
+
+.tuition-income-amount-summary > :last-child {
+  margin-bottom: 0;
+}
+
+.tuition-income-remaining-paid {
+  color: var(--color-green);
+}
+
+.tuition-income-remaining-due {
+  color: #a16207;
+}
+
+.tuition-income-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.tuition-income-ai-reference {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-grey);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.tuition-income-receipt-button {
+  padding: 5px 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tuition-income-actions {
+  align-items: stretch;
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+.tuition-income-actions .btn {
+  padding: 5px 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tuition-income-action-status {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .tuition-income-receipt-preview img {
@@ -6679,8 +6836,55 @@ textarea {
   margin-top: 12px;
 }
 
+.tuition-income-breakdown-controls,
+.tuition-income-breakdown {
+  margin-bottom: 16px;
+}
+
+.tuition-income-period-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.tuition-income-period-controls .form-group {
+  margin: 0;
+  min-width: 180px;
+}
+
+.tuition-income-breakdown-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tuition-income-breakdown-header .card-title {
+  margin: 0;
+}
+
+.tuition-income-breakdown-table {
+  min-width: 1150px;
+}
+
 @media (max-width: 800px) {
   .teacher-charge-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tuition-income-period-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .tuition-income-period-controls .form-group {
+    min-width: 0;
+  }
+
+  .tuition-income-breakdown-header {
+    align-items: stretch;
+    flex-direction: column;
   }
 }

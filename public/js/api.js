@@ -217,8 +217,9 @@ class ApiClient {
     return this.request(`/payments/requests/${id}/reject`, { method: 'POST' });
   }
 
-  async getTuitionIncomeOverview() {
-    return this.request('/payments/admin/overview');
+  async getTuitionIncomeOverview(month = '') {
+    const query = month ? `?${new URLSearchParams({ month })}` : '';
+    return this.request(`/payments/admin/overview${query}`);
   }
 
   async approveTuitionPayment(id, amountUsd) {

@@ -10,6 +10,8 @@ import { toast } from './components/toast.js';
 import { t, setLanguage, applyStaticTranslations } from './lang.js';
 export { t };
 
+const SCHOOL_LOGO_SRC = '/images/sala-smart-logo.jpg';
+
 export function getUserAvatarText(user) {
   const name = typeof user?.name === 'string' ? user.name : '';
   const firstLetter = Array.from(name).find(character => /\p{L}/u.test(character));
@@ -45,6 +47,11 @@ export const app = {
 
   // Initialize app
   async init() {
+    const sidebarLogo = document.querySelector('.sidebar-logo img');
+    if (sidebarLogo && sidebarLogo.getAttribute('src') !== SCHOOL_LOGO_SRC) {
+      sidebarLogo.src = SCHOOL_LOGO_SRC;
+    }
+
     applyStaticTranslations();
     this.modal = new Modal();
     window.modalInstance = this.modal;
