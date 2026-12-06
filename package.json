@@ -1,0 +1,29 @@
+{
+  "name": "sala-smart",
+  "version": "1.0.0",
+  "description": "School management system for private primary school in Cambodia",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js",
+    "seed": "node server/seed.js",
+    "seed:parent": "node server/seed.js --parent-only",
+    "migrate:payment-reference-index": "node scripts/migrate-payment-reference-index.js",
+    "health": "curl -f http://localhost:3000/api/health || exit 1"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.5.1",
+    "multer": "^2.5.0",
+    "sharp": "^0.35.6"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
