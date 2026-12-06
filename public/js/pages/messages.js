@@ -209,6 +209,17 @@ export default class MessagesPage {
   }
 
   getContactDetails(contact) {
+    if (app.user?.role === 'parent' && contact.role === 'teacher' && contact.classChildren?.length) {
+      return contact.classChildren
+        .map(item => t('chat.homeroomSubtitle', {
+          className: item.className,
+          childNames: item.childNames.join(', '),
+        }))
+        .join(' / ');
+    }
+    if (app.user?.role === 'parent' && contact.role === 'owner') {
+      return t('chat.owner');
+    }
     const classNames = contact.classNames?.length ? contact.classNames : [...new Set((contact.students || [])
       .map(student => student.class?.name)
       .filter(Boolean))];
@@ -294,6 +305,7 @@ export default class MessagesPage {
         ? `${isOwnMessage ? `${t('chat.you')}: ` : ''}${lastMessage.text || ''}`
         : t('chat.startConversation');
       const unreadCount = Number(contact.unreadCount) || 0;
+      const subtitle = app.user?.role === 'parent' ? this.getContactDetails(contact) : '';
       return `
         <button type="button" class="messages-contact${contactId === this.selectedContactId ? ' is-active' : ''}"
           data-contact-id="${escapeHtml(contactId)}" aria-pressed="${contactId === this.selectedContactId}">
@@ -303,6 +315,7 @@ export default class MessagesPage {
               <strong>${escapeHtml(contact.name)}</strong>
               <span class="messages-role-badge role-${escapeHtml(contact.role)}">${escapeHtml(this.getContactBadgeLabel(contact))}</span>
             </span>
+            ${subtitle ? `<span class="messages-contact-subtitle">${escapeHtml(subtitle)}</span>` : ''}
             <span class="messages-contact-bottom">
               <span class="messages-contact-snippet">${escapeHtml(snippet)}</span>
               ${unreadCount ? `<span class="messages-unread-count">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}

@@ -66,7 +66,8 @@ function createCaption(details) {
       : []),
     `📅 <b>Month:</b> ${escapeHtml(details.month || '—')}`,
     `💰 <b>Amount:</b> $${amountUsd} / ៛${amountKhr}`,
-    `🔖 <b>Reference:</b> <code>${escapeHtml(details.referenceNumber)}</code>`,
+    `🔖 <b>Reference:</b> <code>${escapeHtml(details.referenceNumber || '—')}</code>`,
+    `🆔 <b>Request No:</b> <code>${escapeHtml(details.requestNo || '—')}</code>`,
     `👪 <b>Parent:</b> ${escapeHtml(details.parentName || '—')}`,
     `🤖 <b>AI:</b> ${aiResult}`,
     `📝 <b>AI notes:</b> ${escapeHtml(summary)}`,
@@ -97,6 +98,7 @@ async function sendPaymentReceiptToTelegram({
   formData.append('caption', createCaption({
     amountCents: payment.amountCents,
     referenceNumber: payment.transactionReference,
+    requestNo: payment.requestNo,
     studentNameKh: student.nameKh,
     studentNameEn: student.nameEn,
     className: className || student.classId?.name,

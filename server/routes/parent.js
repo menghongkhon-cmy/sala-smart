@@ -32,6 +32,17 @@ function duplicateKeyMessage(error) {
   return 'A record with these values already exists';
 }
 
+function normalizeDetectedReference(value) {
+  const reference = String(value || '').trim().replace(/\s+/g, '').toUpperCase();
+  if (!reference
+    || reference.length > 120
+    || /[\u0000-\u001f\u007f]/.test(reference)
+    || !/[\p{L}\p{N}]/u.test(reference)) {
+    return '';
+  }
+  return reference;
+}
+
 router.get('/portal', auth, requireParent, async (req, res) => {
   try {
     const studentIds = req.user.studentIds || [];
@@ -151,8 +162,7 @@ router.get('/attendance', auth, requireParent, async (req, res) => {
 
 router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res) => {
   const body = req.body || {};
-  const ref = String(req.body?.transactionReference || req.body?.referenceNumber || '')
-    .trim().toUpperCase();
+  let ref = '';
   const submittedAmountUsd = body.amountUsd !== undefined
     ? Number(body.amountUsd)
     : Number(body.amountCents) / 100;
@@ -175,7 +185,6 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
     amount: body.amount,
     amountUsd: body.amountUsd,
     amountCents: body.amountCents,
-    transactionReference: ref,
     file: req.file ? {
       fieldname: req.file.fieldname,
       originalname: req.file.originalname,
@@ -188,14 +197,6 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
     const { invoiceId, chargeId, method } = body;
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ error: 'A payment receipt image is required' });
-    }
-    if (!ref) {
-      return res.status(400).json({ error: 'A transaction reference is required' });
-    }
-    if (ref.length < 3 || ref.length > 120 || /[\u0000-\u001f\u007f]/.test(ref)) {
-      return res.status(400).json({
-        error: 'A transaction reference between 3 and 120 characters is required',
-      });
     }
     if (Boolean(invoiceId) === Boolean(chargeId)) {
       return res.status(400).json({ error: 'Submit exactly one tuition invoice or store charge ID' });
@@ -280,7 +281,6 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
       chargeId: chargeForCheck?._id,
       description: paymentDescription,
       amount: amountCents / 100,
-      transactionReference: ref,
     });
 
     const schoolStudentIds = await Student.find({ schoolId: paymentSchoolId }).distinct('_id');
@@ -291,6 +291,7 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
     const activeRequestStatuses = ['pending', 'confirmed', 'verified', 'paid'];
     const activePaymentStatuses = ['pending', 'verified', 'paid'];
     const findDuplicate = async session => {
+      if (!ref) return false;
       const requestByReference = PaymentRequest.findOne({
         schoolId: paymentSchoolId,
         transactionReference: ref,
@@ -315,10 +316,6 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
       return matches.some(Boolean);
     };
 
-    if (await findDuplicate()) {
-      return res.status(409).json({ error: duplicateReferenceMessage() });
-    }
-
     if (availableCents <= 0 || amountCents > availableCents) {
       return res.status(409).json({
         error: 'Payment amount exceeds the available balance',
@@ -330,8 +327,15 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
       mimeType: req.file.mimetype,
       amountUsd: amountCents / 100,
       amountKhr: Math.round(amountCents / 100 * 4100),
-      referenceNumber: ref,
     });
+    ref = normalizeDetectedReference(verification.aiVerification?.detectedRef);
+    if (verification.aiVerification) {
+      verification.aiVerification.detectedRef = ref;
+    }
+
+    if (ref && await findDuplicate()) {
+      return res.status(409).json({ error: duplicateReferenceMessage() });
+    }
 
     let savedPaymentRequest;
     let previousRequestNo;
@@ -413,7 +417,7 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
             amountCents,
             amountUsd,
             method,
-            transactionReference: ref,
+            ...(ref ? { transactionReference: ref } : {}),
             receiptData: imageBuffer,
             receiptMimeType: req.file.mimetype,
             aiStatus: verification.aiStatus,

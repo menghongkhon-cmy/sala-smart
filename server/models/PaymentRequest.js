@@ -84,7 +84,7 @@ const paymentRequestSchema = new mongoose.Schema({
   },
   transactionReference: {
     type: String,
-    required: true,
+    required: false,
     trim: true,
     maxlength: 120,
   },
@@ -146,6 +146,9 @@ const paymentRequestSchema = new mongoose.Schema({
 });
 
 paymentRequestSchema.pre('validate', function(next) {
+  if (typeof this.transactionReference === 'string' && !this.transactionReference.trim()) {
+    this.transactionReference = undefined;
+  }
   if (Boolean(this.invoiceId) === Boolean(this.studentFeeChargeId)) {
     this.invalidate('invoiceId', 'A payment request must reference exactly one invoice or store charge');
   }
@@ -163,7 +166,10 @@ paymentRequestSchema.index(
   { schoolId: 1, transactionReference: 1 },
   {
     unique: true,
-    partialFilterExpression: { status: { $in: ['pending', 'confirmed', 'verified', 'paid'] } },
+    partialFilterExpression: {
+      status: { $in: ['pending', 'confirmed', 'verified', 'paid'] },
+      transactionReference: { $type: 'string', $gt: '' },
+    },
   }
 );
 

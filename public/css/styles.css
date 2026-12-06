@@ -5398,6 +5398,13 @@ textarea {
     white-space: nowrap;
   }
 
+  .messages-contact-subtitle {
+    color: #64748B;
+    font-size: 11px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
   .messages-contact-bottom {
     display: flex;
     min-width: 0;
@@ -5497,11 +5504,10 @@ textarea {
   }
 
   .messages-thread-contact span {
-    overflow: hidden;
     color: #64748B;
     font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 
   .messages-role-badge {

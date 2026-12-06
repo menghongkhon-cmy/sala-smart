@@ -331,8 +331,10 @@ async function approveParentPayment(req, res) {
         method: request.method,
         paidAt,
         receivedBy: req.user._id,
-        note: request.transactionReference,
-        transactionReference: request.transactionReference,
+        note: request.transactionReference || request.requestNo,
+        ...(request.transactionReference
+          ? { transactionReference: request.transactionReference }
+          : {}),
         status: 'paid',
         receiptUrl: request.receiptUrl,
         receiptMimeType: request.receiptMimeType,

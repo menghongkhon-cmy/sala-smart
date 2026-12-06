@@ -279,7 +279,7 @@ export default class FeesPage {
               <td>${escapeHtml(request.invoiceId?.month || '—')}</td>
               <td>${app.formatCurrency(request.amountCents)}</td>
               <td>${Badge.renderPaymentMethod(request.method)}</td>
-              <td>${escapeHtml(request.transactionReference)}</td>
+              <td>${escapeHtml(request.transactionReference || request.requestNo || '—')}</td>
               <td>
                 <button type="button" class="btn btn-primary btn-sm" data-confirm-payment-request="${escapeHtml(request._id)}">${t('fees.confirmParentPayment')}</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-reject-payment-request="${escapeHtml(request._id)}">${t('fees.rejectParentPayment')}</button>

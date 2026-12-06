@@ -68,13 +68,19 @@ const paymentSchema = new mongoose.Schema({
   },
   transactionReference: {
     type: String,
+    required: false,
     trim: true,
     maxlength: 120,
+    unique: true,
+    sparse: true,
   },
   referenceNumber: {
     type: String,
+    required: false,
     trim: true,
     maxlength: 120,
+    unique: true,
+    sparse: true,
   },
   receiptUrl: {
     type: String,
@@ -129,6 +135,12 @@ paymentSchema.index({ paidAt: -1 });
 paymentSchema.index({ voided: 1 });
 
 paymentSchema.pre('validate', function(next) {
+  for (const field of ['transactionReference', 'referenceNumber']) {
+    if (this[field] == null
+      || (typeof this[field] === 'string' && !this[field].trim())) {
+      this[field] = undefined;
+    }
+  }
   if (Boolean(this.invoiceId) === Boolean(this.studentFeeChargeId)) {
     this.invalidate('invoiceId', 'A payment must reference exactly one invoice or store charge');
   }

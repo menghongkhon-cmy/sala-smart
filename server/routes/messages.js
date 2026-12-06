@@ -40,7 +40,291 @@ function studentPopulation(classIds) {
   };
 }
 
+function validId(value) {
+  const id = idOf(value?._id || value?.studentId || value?.student || value);
+  return mongoose.Types.ObjectId.isValid(id) ? id : null;
+}
+
+function normalizeClassName(value) {
+  return String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s_-]+/g, '')
+    .replace(/^(?:GRADE|CLASS)(?=\d)/, '');
+}
+
+function classNamesForStudent(student) {
+  const classDoc = student.classId
+    && typeof student.classId === 'object'
+    && !(student.classId instanceof mongoose.Types.ObjectId)
+    ? student.classId
+    : null;
+  const names = [
+    student.className,
+    student.grade,
+    student.class,
+    classDoc?.name,
+    classDoc?.className,
+    classDoc?.fullName,
+  ]
+    .filter(value => typeof value === 'string')
+    .map(normalizeClassName)
+    .filter(Boolean);
+  const grade = classDoc?.gradeLevel ?? student.gradeLevel ?? student.grade;
+  const section = classDoc?.section ?? student.section;
+  if (grade !== undefined && section) {
+    names.push(normalizeClassName(`${grade}${section}`));
+  }
+  return [...new Set(names)];
+}
+
+function parentContactStudent(student, classDoc) {
+  const classInfo = classDoc ? {
+    _id: classDoc._id,
+    name: classDoc.name || `${classDoc.gradeLevel || ''}${classDoc.section || ''}`,
+    gradeLevel: classDoc.gradeLevel,
+    section: classDoc.section,
+    teacherId: classDoc.teacherId || classDoc.homeroomTeacherId || classDoc.teacher,
+  } : null;
+  return {
+    _id: student._id,
+    code: student.code,
+    studentCode: student.code,
+    nameKh: student.nameKh,
+    khmerName: student.nameKh,
+    nameEn: student.nameEn || '',
+    englishName: student.nameEn || '',
+    classId: classInfo,
+    class: classInfo,
+  };
+}
+
+async function getParentAllowedContacts(parentUser) {
+  const childEntries = [
+    ...(Array.isArray(parentUser.children) ? parentUser.children : []),
+    ...(Array.isArray(parentUser.studentIds) ? parentUser.studentIds : []),
+  ];
+  const childIds = [...new Set(childEntries.map(validId).filter(Boolean))];
+  const studentMatches = [{ parentId: parentUser._id }];
+  if (childIds.length) studentMatches.push({ _id: { $in: childIds } });
+
+  const email = String(parentUser.email || parentUser.parentEmail || '').trim().toLowerCase();
+  if (email) {
+    studentMatches.push({ parentEmail: email }, { guardianEmail: email });
+  }
+  const phone = String(parentUser.phone || parentUser.parentPhone || '').trim();
+  const phones = [...new Set([phone, phone.replace(/\D/g, '')].filter(Boolean))];
+  if (phones.length) {
+    studentMatches.push(
+      { parentPhone: { $in: phones } },
+      { guardianPhone: { $in: phones } }
+    );
+  }
+
+  const children = await Student.find({ $or: studentMatches })
+    .setOptions({ strictQuery: false })
+    .select('_id code nameKh nameEn classId className grade gradeLevel section parentId parentEmail guardianEmail parentPhone guardianPhone schoolId status')
+    .populate('classId', '_id name gradeLevel section teacherId schoolId')
+    .lean();
+  const classIds = [...new Set(children
+    .map(child => validId(child.classId))
+    .filter(Boolean))];
+  const classNames = [...new Set(children.flatMap(classNamesForStudent))];
+  const classFilters = [];
+  if (classIds.length) classFilters.push({ _id: { $in: classIds } });
+  if (classNames.length) {
+    classFilters.push(
+      { name: { $in: classNames } },
+      { className: { $in: classNames } }
+    );
+  }
+  const classes = classFilters.length
+    ? await Class.find({ schoolId: parentUser.schoolId, $or: classFilters })
+      .setOptions({ strictQuery: false })
+      .select('_id name className gradeLevel section teacherId homeroomTeacherId teacher schoolId active')
+      .lean()
+    : [];
+  const classesById = new Map(classes.map(classDoc => [idOf(classDoc._id), classDoc]));
+  const childrenByClass = new Map();
+  children.forEach(child => {
+    const childClassId = validId(child.classId);
+    const childClassNames = classNamesForStudent(child);
+    const matchingClasses = classes.filter(classDoc =>
+      childClassId
+        ? idOf(classDoc._id) === childClassId
+        : childClassNames.includes(normalizeClassName(classDoc.name || classDoc.className))
+    );
+    matchingClasses.forEach(classDoc => {
+      const classKey = idOf(classDoc._id);
+      const classmates = childrenByClass.get(classKey) || [];
+      if (!classmates.some(item => idOf(item._id) === idOf(child._id))) {
+        classmates.push(child);
+      }
+      childrenByClass.set(classKey, classmates);
+    });
+  });
+
+  const childClasses = classes.filter(classDoc => childrenByClass.has(idOf(classDoc._id)));
+  const schoolChildren = [...new Map([...childrenByClass.values()].flat()
+    .map(child => [idOf(child._id), child])).values()];
+  const classNamesById = new Map(childClasses.map(classDoc => [
+    idOf(classDoc._id),
+    String(classDoc.name || classDoc.className || `${classDoc.gradeLevel || ''}${classDoc.section || ''}`).trim(),
+  ]));
+  const teacherIds = [...new Set(childClasses.flatMap(classDoc => [
+    classDoc.teacherId,
+    classDoc.homeroomTeacherId,
+    classDoc.teacher,
+  ]).map(validId).filter(Boolean))];
+  const teacherFilters = [];
+  if (teacherIds.length) teacherFilters.push({ _id: { $in: teacherIds } });
+  const childClassIds = childClasses.map(classDoc => classDoc._id);
+  if (childClassIds.length) {
+    teacherFilters.push(
+      { teacherClassId: { $in: childClassIds } },
+      { classId: { $in: childClassIds } },
+      { classes: { $in: childClassIds } }
+    );
+  }
+  if (classNames.length) {
+    teacherFilters.push(
+      { className: { $in: classNames } },
+      { classes: { $in: classNames } }
+    );
+  }
+  const teachers = teacherFilters.length
+    ? await User.find({
+      schoolId: parentUser.schoolId,
+      role: 'teacher',
+      active: true,
+      _id: { $ne: parentUser._id },
+      $or: teacherFilters,
+    })
+      .setOptions({ strictQuery: false })
+      .select('_id name email role schoolId teacherClassId classId classes className')
+      .lean()
+    : [];
+  const classesByTeacher = new Map();
+  childClasses.forEach(classDoc => {
+    const directTeacherIds = [
+      classDoc.teacherId,
+      classDoc.homeroomTeacherId,
+      classDoc.teacher,
+    ].map(validId).filter(Boolean);
+    teachers.forEach(teacher => {
+      const assignedValues = [
+        teacher.teacherClassId,
+        teacher.classId,
+        ...(Array.isArray(teacher.classes) ? teacher.classes : []),
+      ];
+      const assignedClassIds = assignedValues.map(validId).filter(Boolean);
+      const assignedClassNames = [
+        teacher.className,
+        ...(Array.isArray(teacher.classes) ? teacher.classes : []),
+      ]
+        .filter(value => typeof value === 'string')
+        .map(normalizeClassName);
+      const className = normalizeClassName(classDoc.name || classDoc.className);
+      const isAssigned = directTeacherIds.includes(idOf(teacher._id))
+        || assignedClassIds.includes(idOf(classDoc._id))
+        || assignedClassNames.includes(className);
+      if (!isAssigned) return;
+      const teacherClasses = classesByTeacher.get(idOf(teacher._id)) || [];
+      if (!teacherClasses.some(item => idOf(item._id) === idOf(classDoc._id))) {
+        teacherClasses.push(classDoc);
+      }
+      classesByTeacher.set(idOf(teacher._id), teacherClasses);
+    });
+  });
+
+  const teacherContacts = teachers.flatMap(teacher => {
+    const teacherClasses = classesByTeacher.get(idOf(teacher._id)) || [];
+    if (!teacherClasses.length) return [];
+    teacherClasses.sort((left, right) =>
+      (classNamesById.get(idOf(left._id)) || '').localeCompare(
+        classNamesById.get(idOf(right._id)) || '',
+        undefined,
+        { numeric: true, sensitivity: 'base' }
+      )
+    );
+    const classChildren = teacherClasses.map(classDoc => {
+      const className = classNamesById.get(idOf(classDoc._id)) || '';
+      const classStudents = childrenByClass.get(idOf(classDoc._id)) || [];
+      const childNames = classStudents.map((child, index) =>
+        [child.nameKh, child.nameEn].filter(Boolean).join(' / ')
+        || child.code
+        || `កូនទី ${index + 1}`
+      );
+      return { className, childNames };
+    });
+    const contactStudents = [...new Map(teacherClasses.flatMap(classDoc =>
+      (childrenByClass.get(idOf(classDoc._id)) || [])
+        .map(child => [idOf(child._id), parentContactStudent(child, classDoc)])
+    )).values()];
+    const classNameList = [...new Set(classChildren.map(item => item.className).filter(Boolean))];
+    const subtitle = classChildren.map(item =>
+      `គ្រូបន្ទុកថ្នាក់ ${item.className} · ${item.childNames.join(', ')}`
+    ).join(' / ');
+    return [{
+      _id: teacher._id,
+      name: teacher.name,
+      email: teacher.email,
+      role: 'teacher',
+      students: contactStudents,
+      studentNames: contactStudents
+        .map(student => [student.nameKh, student.nameEn].filter(Boolean).join(' / '))
+        .filter(Boolean),
+      classNames: classNameList,
+      className: classNameList.join(', '),
+      classChildren,
+      subtitle,
+      isPriority: true,
+      priorityBadgeKey: 'chat.childHomeroomTeacher',
+    }];
+  });
+
+  const [owner] = await User.find({
+    schoolId: parentUser.schoolId,
+    role: 'owner',
+    active: true,
+    _id: { $ne: parentUser._id },
+  })
+    .sort({ updatedAt: -1 })
+    .limit(1)
+    .select('_id name email role schoolId')
+    .lean();
+  const ownerContact = owner ? [{
+    _id: owner._id,
+    name: owner.name,
+    email: owner.email,
+    role: 'owner',
+    students: schoolChildren.map(child => parentContactStudent(
+      child,
+      classesById.get(idOf(validId(child.classId)))
+    )),
+    studentNames: schoolChildren
+      .map(child => [child.nameKh, child.nameEn].filter(Boolean).join(' / ') || child.code)
+      .filter(Boolean),
+    classNames: [],
+    className: '',
+    subtitle: 'ម្ចាស់ ឬនាយក',
+    isPriority: false,
+    priorityBadgeKey: null,
+  }] : [];
+
+  return [...teacherContacts, ...ownerContact].sort((left, right) =>
+    Number(right.isPriority) - Number(left.isPriority)
+    || (left.classNames?.[0] || '').localeCompare(
+      right.classNames?.[0] || '',
+      undefined,
+      { numeric: true, sensitivity: 'base' }
+    )
+    || left.name.localeCompare(right.name)
+  );
+}
+
 async function getAllowedContacts(user) {
+  if (user.role === 'parent') return getParentAllowedContacts(user);
   const schoolId = user.schoolId;
   const allowedRoles = CONTACT_ROLES_BY_ROLE[user.role] || [];
   if (!allowedRoles.length) return [];
@@ -293,13 +577,17 @@ async function attachConversationMetadata(user, contacts) {
 }
 
 async function getAllowedContact(user, contactId) {
-  const contacts = await getAllowedContacts(user);
+  const contacts = user.role === 'parent'
+    ? await getParentAllowedContacts(user)
+    : await getAllowedContacts(user);
   return contacts.find(contact => idOf(contact._id) === idOf(contactId)) || null;
 }
 
 router.get('/contacts', async (req, res) => {
   try {
-    const contacts = await getAllowedContacts(req.user);
+    const contacts = req.user.role === 'parent'
+      ? await getParentAllowedContacts(req.user)
+      : await getAllowedContacts(req.user);
     res.json({ contacts: await attachConversationMetadata(req.user, contacts) });
   } catch (error) {
     console.error('Get message contacts error:', error);
@@ -374,7 +662,10 @@ router.post('/', async (req, res) => {
     if (text.trim().length > 5000) {
       return res.status(400).json({ error: 'Message text must be 5000 characters or fewer' });
     }
-    const contact = await getAllowedContact(req.user, receiverId);
+    const contacts = req.user.role === 'parent'
+      ? await getParentAllowedContacts(req.user)
+      : await getAllowedContacts(req.user);
+    const contact = contacts.find(item => idOf(item._id) === idOf(receiverId)) || null;
     if (!contact) {
       return res.status(403).json({ error: 'You are not allowed to message this user' });
     }

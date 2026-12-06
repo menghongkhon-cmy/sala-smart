@@ -125,6 +125,7 @@ export default class TuitionIncomePage {
         request.billingItemNameEn,
         request.assignedByTeacherName,
         request.transactionReference,
+        request.requestNo,
       ];
       return fields.some(value => String(value || '').toLocaleLowerCase().includes(query));
     });
@@ -260,7 +261,7 @@ export default class TuitionIncomePage {
         <td>${app.formatCurrency(request.invoiceTotalCents || 0)}</td>
         <td>${app.formatCurrency(amountCents)}</td>
         <td>${app.formatCurrency(remainingCents)}</td>
-        <td>${escapeHtml(request.transactionReference || '—')}</td>
+        <td>${escapeHtml(request.transactionReference || request.requestNo || '—')}</td>
         <td><span class="badge ${aiVerified ? 'badge-success' : 'badge-warning'}" title="${escapeHtml(request.aiVerification?.summaryKm || '')}">
           ${aiVerified ? t('parentPortal.aiVerified') : t('parentPortal.aiManualReview')}
         </span></td>

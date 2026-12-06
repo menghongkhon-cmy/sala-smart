@@ -375,11 +375,7 @@ export default class ParentPortalPage {
           </div>
           <div class="checkout-step-heading"><strong>${t('parentPortal.checkoutStep', { step: 2 })}:</strong> ${t('parentPortal.paymentInstructions')}</div>
           <section id="parentPaymentInstructions" class="payment-instructions" aria-live="polite"></section>
-          <div class="checkout-step-heading"><strong>${t('parentPortal.checkoutStep', { step: 3 })}:</strong> ${t('parentPortal.transactionReference')}</div>
-          <div class="form-group">
-            <label for="parentPaymentReference">${t('parentPortal.transactionReference')} <span class="required">*</span></label>
-            <input type="text" id="parentPaymentReference" name="transactionReference" required minlength="3" maxlength="120" autocomplete="off">
-          </div>
+          <div class="checkout-step-heading"><strong>${t('parentPortal.receiptUploadHeading')}</strong></div>
           <div class="form-group">
             <label for="parentPaymentReceipt">${t('parentPortal.paymentReceipt')} <span class="required">*</span></label>
             <label class="payment-receipt-dropzone" for="parentPaymentReceipt" id="parentPaymentReceiptDropzone">
@@ -447,7 +443,6 @@ export default class ParentPortalPage {
     const formData = new FormData(form);
     const amount = Number(formData.get('amountUsd'));
     const amountCents = Math.round(amount * 100);
-    const transactionReference = String(formData.get('transactionReference') || '').trim();
 
     if (
       !Number.isFinite(amount)
@@ -456,10 +451,6 @@ export default class ParentPortalPage {
       || amountCents > availableCents
     ) {
       errorDiv.textContent = t('parentPortal.invalidPaymentAmount');
-      return;
-    }
-    if (transactionReference.length < 3) {
-      errorDiv.textContent = t('parentPortal.transactionReferenceRequired');
       return;
     }
     const receipt = formData.get('receipt');
@@ -486,7 +477,6 @@ export default class ParentPortalPage {
       paymentData.append(isStoreCharge ? 'chargeId' : 'invoiceId', invoice._id);
       paymentData.append('amountUsd', amount.toFixed(2));
       paymentData.append('method', String(formData.get('method') || ''));
-      paymentData.append('transactionReference', transactionReference);
       paymentData.append('receipt', receipt);
       const result = await api.payParentInvoice(paymentData);
       this.paymentSubmitting = false;
@@ -502,7 +492,7 @@ export default class ParentPortalPage {
             ${isStoreCharge ? `<p><strong>${t('storeCharges.item')}:</strong> ${escapeHtml(`${invoice.itemNameKm} / ${invoice.itemNameEn}`)}</p>` : ''}
             <p><strong>${t('parentPortal.student')}:</strong> ${escapeHtml(invoice.studentId?.nameKh || invoice.studentId?.code || '—')}</p>
             <p><strong>${t('parentPortal.amount')}:</strong> ${app.formatCurrency(amountCents)}</p>
-            <p><strong>${t('parentPortal.transactionId')}:</strong> ${escapeHtml(transactionReference)}</p>
+            <p><strong>${t('parentPortal.transactionId')}:</strong> ${escapeHtml(result.paymentRequest?.aiVerification?.detectedRef || result.paymentRequest?.requestNo || '—')}</p>
           </div>
         `,
         footer: `<button type="button" class="btn btn-primary" id="parentPaymentDone">${t('common.close')}</button>`,
@@ -634,7 +624,7 @@ export default class ParentPortalPage {
               <td>${escapeHtml(request.studentId?.nameKh || request.studentId?.code || '—')}</td>
               <td>${escapeHtml(request.invoiceId?.month || request.studentFeeChargeId?.itemNameKm || '—')}</td>
               <td>${app.formatCurrency(request.amountCents)}</td>
-              <td>${escapeHtml(request.transactionReference)}</td>
+              <td>${escapeHtml(request.transactionReference || request.requestNo || '—')}</td>
               <td>
                 <span class="badge ${request.status === 'confirmed' ? 'badge-success' : request.status === 'rejected' ? 'badge-danger' : 'badge-warning'}">${t(`parentPortal.${request.status}`)}</span>
                 ${renderAiVerificationBadge(request.aiVerification)}
