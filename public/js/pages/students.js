@@ -20,6 +20,8 @@ export default class StudentsPage {
     this.filters = { search: '', classId: '', status: 'active' };
     this.table = null;
     this.modal = null;
+    this.searchDebounceTimer = null;
+    this.latestLoadId = 0;
   }
 
   async render(container) {
@@ -120,6 +122,8 @@ export default class StudentsPage {
 
   async loadStudents(page = 1) {
     this.currentPage = page;
+    this.filters.search = String(this.filters.search || '').trim();
+    const loadId = ++this.latestLoadId;
     try {
       const params = {
         page: this.currentPage,
@@ -133,11 +137,13 @@ export default class StudentsPage {
       });
 
       const result = await api.getStudents(params);
+      if (loadId !== this.latestLoadId) return;
       this.students = result.students || [];
       this.totalPages = result.totalPages || 1;
 
       this.renderTable();
     } catch (error) {
+      if (loadId !== this.latestLoadId) return;
       console.error('Failed to load students:', error);
       toast.error(t('messages.error'));
     }
@@ -177,6 +183,12 @@ export default class StudentsPage {
       this.table.setData(this.students);
     }
 
+    const emptyStateIcon = container.querySelector('.table-empty svg');
+    if (emptyStateIcon) {
+      emptyStateIcon.setAttribute('width', '40');
+      emptyStateIcon.setAttribute('height', '40');
+    }
+
     // Render pagination manually since we handle it via API
     this.renderPagination(container);
   }
@@ -211,21 +223,36 @@ export default class StudentsPage {
     document.getElementById('addStudentBtn')?.addEventListener('click', () => this.openModal());
 
     // Filter form
-    document.getElementById('filterForm')?.addEventListener('submit', (e) => {
+    const filterForm = document.getElementById('filterForm');
+    const searchInput = document.getElementById('search');
+    const readFilters = () => ({
+      search: searchInput?.value.trim() || '',
+      classId: document.getElementById('filterClass')?.value || '',
+      status: document.getElementById('filterStatus')?.value || 'active',
+    });
+
+    filterForm?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const formData = new FormData(e.target);
-      this.filters = {
-        search: formData.get('search') || '',
-        classId: formData.get('classId') || '',
-        status: formData.get('status') || 'active',
-      };
+      clearTimeout(this.searchDebounceTimer);
+      this.filters = readFilters();
       this.loadStudents(1);
+    });
+
+    searchInput?.addEventListener('input', () => {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = setTimeout(() => {
+        this.filters = readFilters();
+        this.loadStudents(1);
+      }, 300);
     });
 
     // Clear filters
     document.getElementById('clearFilters')?.addEventListener('click', () => {
+      clearTimeout(this.searchDebounceTimer);
       this.filters = { search: '', classId: '', status: 'active' };
-      document.getElementById('filterForm').reset();
+      if (searchInput) searchInput.value = '';
+      document.getElementById('filterClass').value = '';
+      document.getElementById('filterStatus').value = 'active';
       this.loadStudents(1);
     });
   }
@@ -373,6 +400,8 @@ export default class StudentsPage {
   }
 
   destroy() {
+    clearTimeout(this.searchDebounceTimer);
+    this.latestLoadId++;
     this.modal?.close();
     this.table = null;
   }

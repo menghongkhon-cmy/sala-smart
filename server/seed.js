@@ -31,6 +31,7 @@ const Counter = require('./models/Counter');
 const { exportParentsDirectory } = require('../scripts/export-parents');
 
 const SEED_PASSWORD = 'demo123';
+const CLASS_PARENT_PASSWORD = '123456';
 const TEACHER_PASSWORD = 'teacher123';
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -167,6 +168,61 @@ async function upsertParentUser(schoolId, password, studentIds) {
   }
 
   return parent;
+}
+
+async function upsertClassParentUsers(schoolId, classes, password = CLASS_PARENT_PASSWORD) {
+  const passwordHash = await bcrypt.hash(password, 12);
+  const parents = [];
+
+  for (const classDoc of classes) {
+    const className = classDoc.name || `${classDoc.gradeLevel}${classDoc.section}`;
+    const classSlug = className.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!classSlug) {
+      throw new Error(`Cannot create a parent demo account for class "${className}"`);
+    }
+
+    const student = await Student.findOne({ classId: classDoc._id, status: 'active' })
+      .sort({ code: 1 })
+      .select('_id guardianName guardianPhone nameEn')
+      .lean();
+    if (!student) {
+      throw new Error(`No active student found in class ${className} for its parent demo account`);
+    }
+
+    const email = `parent.${classSlug}@salasmart.edu.kh`;
+    const name = `${student.guardianName || 'មាតាបិតាសិស្ស'} (Parent of ${student.nameEn || className})`;
+    const parent = await User.findOneAndUpdate(
+      { email, schoolId },
+      {
+        $set: {
+          name,
+          email,
+          phone: student.guardianPhone || '',
+          passwordHash,
+          role: 'parent',
+          schoolId,
+          studentIds: [student._id],
+          active: true,
+          teacherClassId: null,
+        },
+      },
+      { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+    );
+
+    const verifiedParent = await User.findByEmail(email);
+    if (
+      !verifiedParent
+      || verifiedParent.role !== 'parent'
+      || !verifiedParent.active
+      || !verifiedParent.studentIds.some(id => id.toString() === student._id.toString())
+      || !(await verifiedParent.comparePassword(password))
+    ) {
+      throw new Error(`Parent demo account ${email} failed verification`);
+    }
+    parents.push(parent);
+  }
+
+  return parents;
 }
 
 async function seed() {
@@ -399,6 +455,7 @@ async function seed() {
     }
 
     await upsertParentUser(schoolId, SEED_PASSWORD, parentStudentIds);
+    const classParents = await upsertClassParentUsers(schoolId, classes);
 
     // 6. Create attendance for last 2 weeks
     console.log('📅 Creating attendance...');
@@ -469,6 +526,12 @@ async function seed() {
     console.log('   Owner alias: admin@demo.test / ' + SEED_PASSWORD);
     console.log('   Admin / Accountant: staff@demo.test / ' + SEED_PASSWORD);
     console.log('   Parent: parent@demo.test / ' + SEED_PASSWORD);
+    console.log(`   Class parents: ${classParents.length} accounts / ${CLASS_PARENT_PASSWORD}`);
+    for (const classDoc of classes) {
+      const className = classDoc.name || `${classDoc.gradeLevel}${classDoc.section}`;
+      const classSlug = className.toLowerCase().replace(/[^a-z0-9]/g, '');
+      console.log(`      parent.${classSlug}@salasmart.edu.kh (${className})`);
+    }
     console.log(`   Teachers: ${TEACHER_SEEDS.length} accounts / ${TEACHER_PASSWORD}`);
     for (const teacher of TEACHER_SEEDS) {
       console.log(`      ${teacher.name}: ${teacher.email}`);
@@ -504,9 +567,18 @@ async function seedParentDemoAccount() {
 
     const studentIds = await getParentStudentIds(owner.schoolId);
     await upsertParentUser(owner.schoolId, SEED_PASSWORD, studentIds);
+    const classes = await Class.find({ schoolId: owner.schoolId, active: true })
+      .sort({ gradeLevel: 1, section: 1 });
+    const classParents = await upsertClassParentUsers(owner.schoolId, classes);
 
     console.log('✅ Parent demo account upserted successfully.');
     console.log(`   Parent: parent@demo.test / ${SEED_PASSWORD}`);
+    console.log(`   Class parents: ${classParents.length} accounts / ${CLASS_PARENT_PASSWORD}`);
+    for (const classDoc of classes) {
+      const className = classDoc.name || `${classDoc.gradeLevel}${classDoc.section}`;
+      const classSlug = className.toLowerCase().replace(/[^a-z0-9]/g, '');
+      console.log(`      parent.${classSlug}@salasmart.edu.kh (${className})`);
+    }
   } catch (error) {
     console.error('❌ Parent demo seed failed:', error);
     process.exitCode = 1;

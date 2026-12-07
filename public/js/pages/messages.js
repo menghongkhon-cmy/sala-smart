@@ -1,6 +1,7 @@
 import { app, t } from '../app.js';
 import { api } from '../api.js';
 import { toast } from '../components/toast.js';
+import { getLanguage } from '../lang.js';
 
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, character => ({
@@ -20,6 +21,14 @@ function getInitial(name) {
   return Array.from(String(name || '?'))[0] || '?';
 }
 
+function formatDisplayName(rawName) {
+  const name = String(rawName || '').trim();
+  if (!name) return '';
+  const englishName = name.match(/\(([^()]*)\)\s*$/);
+  if (getLanguage() === 'en') return englishName?.[1]?.trim() || name;
+  return englishName ? name.slice(0, englishName.index).trim() || name : name;
+}
+
 export default class MessagesPage {
   constructor() {
     this.container = null;
@@ -31,6 +40,7 @@ export default class MessagesPage {
     this.pollTimer = null;
     this.isPolling = false;
     this.isSending = false;
+    this.hasUnauthorizedError = false;
   }
 
   async render(container) {
@@ -47,13 +57,21 @@ export default class MessagesPage {
         await this.refreshConversation({ updateBadge: false });
       }
     } catch (error) {
-      console.error('Failed to initialize messages:', error);
-      toast.error(t('chat.loadFailed'));
+      if (error.status === 401) this.handleUnauthorized();
+      else {
+        console.error('Failed to initialize messages:', error);
+        toast.error(t('chat.loadFailed'));
+      }
     }
 
     this.renderContactList();
     this.renderThreadPane();
-    if (this.isMessagesRoute()) this.startPolling();
+    if (this.isMessagesRoute() && !this.hasUnauthorizedError) this.startPolling();
+  }
+
+  handleUnauthorized() {
+    this.hasUnauthorizedError = true;
+    this.destroy();
   }
 
   destroy() {
@@ -84,12 +102,6 @@ export default class MessagesPage {
       ];
     return `
       <section class="page messages-page">
-        <header class="page-header messages-page-header">
-          <div>
-            <h1>${t('chat.title')}</h1>
-            <p>${t('chat.subtitle')}</p>
-          </div>
-        </header>
         <div class="messages-layout">
           <aside class="messages-contacts-pane" aria-label="${t('chat.title')}">
             <div class="messages-search-wrap">
@@ -141,9 +153,9 @@ export default class MessagesPage {
         <div class="messages-starters${this.messages.length ? ' is-hidden' : ''}" id="messagesStarters">
           <p>${t('chat.startConversation')}</p>
           <div>
-            ${['chat.helloStarter', 'chat.progressStarter', 'chat.attendanceStarter'].map(key => `
-              <button type="button" class="messages-starter-chip" data-chat-starter="${escapeHtml(t(key))}">
-                ${t(key)}
+            ${this.getStarterPrompts().map(prompt => `
+              <button type="button" class="messages-starter-chip" data-chat-starter="${escapeHtml(prompt)}">
+                ${escapeHtml(prompt)}
               </button>
             `).join('')}
           </div>
@@ -167,15 +179,53 @@ export default class MessagesPage {
 
   renderThreadHeaderMarkup(contact) {
     const details = this.getContactDetails(contact);
+    const displayName = formatDisplayName(contact.name);
+    const backLabel = getLanguage() === 'en' ? 'Contact list' : 'បញ្ជីទំនាក់ទំនង';
     return `
-      <button type="button" class="messages-back-button" data-chat-back aria-label="${t('common.back')}">‹</button>
-      <div class="messages-avatar messages-thread-avatar">${escapeHtml(getInitial(contact.name))}</div>
+      <button type="button" class="messages-back-button" data-chat-back aria-label="${escapeHtml(backLabel)}">
+        <span aria-hidden="true">←</span><span>${escapeHtml(backLabel)}</span>
+      </button>
+      <div class="messages-avatar messages-thread-avatar">${escapeHtml(getInitial(displayName))}</div>
       <div class="messages-thread-contact">
-        <strong>${escapeHtml(contact.name)}</strong>
+        <strong>${escapeHtml(displayName)}</strong>
         <span>${escapeHtml(details)}</span>
       </div>
       <span class="messages-role-badge role-${escapeHtml(contact.role)}">${escapeHtml(this.getRoleLabel(contact.role))}</span>
     `;
+  }
+
+  getStarterPrompts() {
+    const role = app.user?.role;
+    if (role === 'owner' || role === 'admin') {
+      return getLanguage() === 'en'
+        ? [
+          'Hello! Please report today’s student attendance.',
+          'Have this month’s grades been entered?',
+          'Please review the students’ tuition payments.',
+        ]
+        : [
+          'សួស្តី! សូមរាយការណ៍អំពីវត្តមានសិស្សថ្ងៃនេះ',
+          'តើការបញ្ចូលពិន្ទុប្រចាំខែរួចរាល់ឬនៅ?',
+          'សូមពិនិត្យមើលការទូទាត់ថ្លៃសិក្សារបស់សិស្ស',
+        ];
+    }
+    if (role === 'teacher') {
+      return getLanguage() === 'en'
+        ? [
+          'Hello! I’d like to share an update on the student’s learning progress.',
+          'Could you please let me know the reason for the student’s absence today?',
+          'I’d like to discuss a classroom matter with you.',
+        ]
+        : [
+          'សួស្តី! ខ្ញុំចង់ជូនដំណឹងអំពីវឌ្ឍនភាពសិក្សារបស់សិស្ស',
+          'សូមជួយបញ្ជាក់មូលហេតុអវត្តមានរបស់សិស្សថ្ងៃនេះ',
+          'ខ្ញុំចង់ពិភាក្សាអំពីបញ្ហាក្នុងថ្នាក់ជាមួយអ្នក',
+        ];
+    }
+    if (role === 'parent') {
+      return ['chat.helloStarter', 'chat.progressStarter', 'chat.attendanceStarter'].map(key => t(key));
+    }
+    return [];
   }
 
   renderStudentContext(contact) {
@@ -306,13 +356,14 @@ export default class MessagesPage {
         : t('chat.startConversation');
       const unreadCount = Number(contact.unreadCount) || 0;
       const subtitle = app.user?.role === 'parent' ? this.getContactDetails(contact) : '';
+      const displayName = formatDisplayName(contact.name);
       return `
         <button type="button" class="messages-contact${contactId === this.selectedContactId ? ' is-active' : ''}"
           data-contact-id="${escapeHtml(contactId)}" aria-pressed="${contactId === this.selectedContactId}">
-          <span class="messages-avatar messages-contact-avatar">${escapeHtml(getInitial(contact.name))}</span>
+          <span class="messages-avatar messages-contact-avatar">${escapeHtml(getInitial(displayName))}</span>
           <span class="messages-contact-copy">
             <span class="messages-contact-main">
-              <strong>${escapeHtml(contact.name)}</strong>
+              <strong>${escapeHtml(displayName)}</strong>
               <span class="messages-role-badge role-${escapeHtml(contact.role)}">${escapeHtml(this.getContactBadgeLabel(contact))}</span>
             </span>
             ${subtitle ? `<span class="messages-contact-subtitle">${escapeHtml(subtitle)}</span>` : ''}
@@ -456,11 +507,26 @@ export default class MessagesPage {
   }
 
   async refreshConversation({ updateBadge = true, preserveScroll = false } = {}) {
+    if (!this.isMessagesRoute()) {
+      this.destroy();
+      return;
+    }
     if (!this.selectedContactId) return;
     const contactId = this.selectedContactId;
     const scroll = this.container?.querySelector('#messagesThreadScroll');
     const nearBottom = !scroll || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
-    const result = await api.getMessageConversation(contactId);
+    let result;
+    try {
+      result = await api.getMessageConversation(contactId);
+    } catch (error) {
+      if (error.status === 401) this.handleUnauthorized();
+      else if (!this.isMessagesRoute()) this.destroy();
+      throw error;
+    }
+    if (!this.isMessagesRoute()) {
+      this.destroy();
+      return;
+    }
     if (this.selectedContactId !== contactId) return;
     this.messages = Array.isArray(result?.messages) ? result.messages : [];
 
@@ -483,8 +549,11 @@ export default class MessagesPage {
       await this.refreshContacts();
       this.renderContactList();
     } catch (error) {
-      console.error('Failed to open message conversation:', error);
-      toast.error(t('chat.loadFailed'));
+      if (error.status === 401) this.handleUnauthorized();
+      else {
+        console.error('Failed to open message conversation:', error);
+        toast.error(t('chat.loadFailed'));
+      }
     }
   }
 
@@ -523,8 +592,11 @@ export default class MessagesPage {
       this.renderContactList();
       await app.updateMessagesUnreadBadge();
     } catch (error) {
-      console.error('Failed to send message:', error);
-      toast.error(error.message || t('chat.sendFailed'));
+      if (error.status === 401) this.handleUnauthorized();
+      else {
+        console.error('Failed to send message:', error);
+        toast.error(error.message || t('chat.sendFailed'));
+      }
     } finally {
       this.isSending = false;
       if (sendButton.isConnected) {
@@ -547,10 +619,15 @@ export default class MessagesPage {
         if (this.selectedContactId) {
           await this.refreshConversation({ updateBadge: false, preserveScroll: true });
         }
+        if (!this.isMessagesRoute()) {
+          this.destroy();
+          return;
+        }
         await this.refreshContacts();
         await app.updateMessagesUnreadBadge();
       } catch (error) {
-        console.error('Failed to refresh messages:', error);
+        if (error.status === 401) this.handleUnauthorized();
+        else console.error('Failed to refresh messages:', error);
       } finally {
         this.isPolling = false;
       }

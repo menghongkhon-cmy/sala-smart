@@ -40,11 +40,37 @@ router.get('/', auth, async (req, res) => {
       filter.classId = classId;
     }
 
-    if (status) filter.status = status;
-
-    if (search) {
-      filter.$text = { $search: search };
+    const conditions = [];
+    if (status === 'active') {
+      conditions.push({
+        $or: [
+          { status: 'active' },
+          { isActive: true },
+          { status: { $exists: false } },
+        ],
+      });
+    } else if (status) {
+      filter.status = status;
     }
+
+    const searchTerm = typeof search === 'string' ? search.trim() : '';
+    if (searchTerm) {
+      const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      conditions.push({
+        $or: [
+          { studentId: regex },
+          { studentCode: regex },
+          { code: regex },
+          { name: regex },
+          { nameKh: regex },
+          { nameEn: regex },
+          { parentName: regex },
+          { parentPhone: regex },
+        ],
+      });
+    }
+    if (conditions.length) filter.$and = conditions;
 
     const [students, total] = await Promise.all([
       Student.find(filter)

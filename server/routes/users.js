@@ -54,7 +54,7 @@ router.get('/', auth, async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    res.json(users);
+    res.json(users.map(addParentChildren));
   } catch (error) {
     console.error('Get users error:', error);
     res.status(500).json({ error: 'Failed to fetch users' });
@@ -221,7 +221,7 @@ router.post('/', auth, requireAdmin, async (req, res) => {
       );
     }
 
-    res.status(201).json(userResponse);
+    res.status(201).json(addParentChildren(userResponse));
   } catch (err) {
     if (createdUserId) {
       try {
@@ -396,7 +396,7 @@ async function updateUser(req, res) {
     if (!updatedResponse) {
       throw new Error('Updated user could not be loaded');
     }
-    res.json(updatedResponse);
+    res.json(addParentChildren(updatedResponse));
   } catch (error) {
     console.error('Update user error:', error);
     res.status(500).json({ error: 'Failed to update user' });
@@ -413,6 +413,55 @@ async function updateUser(req, res) {
 
 router.patch('/:id', auth, requireOwner, updateUser);
 router.put('/:id', auth, requireOwner, updateUser);
+
+router.delete('/:id', auth, requireOwner, async (req, res) => {
+  try {
+    if (req.params.id === req.user._id.toString()) {
+      return res.status(400).json({ error: 'Cannot delete your own account' });
+    }
+
+    const deletedParent = await User.findOneAndDelete({
+      _id: req.params.id,
+      schoolId: req.user.schoolId,
+      role: 'parent',
+    }).select('_id');
+    if (!deletedParent) {
+      return res.status(404).json({ error: 'Parent account not found' });
+    }
+
+    res.json({ message: 'Parent account deleted successfully' });
+  } catch (error) {
+    console.error('Delete parent account error:', error);
+    res.status(500).json({ error: 'Failed to delete parent account' });
+  }
+});
+
+function addParentChildren(user) {
+  if (!user || user.role !== 'parent') return user;
+
+  const students = (Array.isArray(user.studentIds) ? user.studentIds : [])
+    .filter(student => student && student._id)
+    .map(student => {
+      const classInfo = student.classId && typeof student.classId === 'object'
+        ? {
+          ...student.classId,
+          grade: student.classId.grade ?? student.classId.gradeLevel,
+        }
+        : null;
+      const fullName = student.nameKh
+        ? `${student.nameKh}${student.nameEn ? ` (${student.nameEn})` : ''}`
+        : (student.nameEn || '');
+
+      return {
+        ...student,
+        name: fullName,
+        studentCode: student.code || student.studentCode || '',
+        classId: classInfo,
+      };
+    });
+
+  return { ...user, studentIds: students, students };
+}
 
 async function validateParentStudents(studentIds, schoolId) {
   if (!Array.isArray(studentIds)) {

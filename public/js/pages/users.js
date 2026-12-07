@@ -8,6 +8,7 @@ import { toast } from '../components/toast.js';
 import { Modal, confirmDialog } from '../components/modal.js';
 import { Badge } from '../components/badge.js';
 import { Table } from '../components/table.js';
+import { getLanguage } from '../lang.js';
 
 export default class UsersPage {
   constructor(params = {}) {
@@ -53,18 +54,24 @@ export default class UsersPage {
 
   async loadUsers() {
     try {
-      const [staff, parents, students] = await Promise.all([
+      const [staff, parents, students, classes] = await Promise.all([
         api.getUsers({ role: 'staff' }),
         api.getUsers({ role: 'parent' }),
         this.loadAllStudents(),
+        api.getClasses(),
       ]);
+      if (!Array.isArray(classes)) {
+        throw new Error('Invalid classes response');
+      }
       this.staffUsers = (Array.isArray(staff) ? staff : [])
         .filter(user => ['owner', 'admin', 'teacher'].includes(user.role));
-      this.users = this.staffUsers;
       this.parentUsers = (Array.isArray(parents) ? parents : [])
         .filter(user => user.role === 'parent');
+      this.users = [...this.staffUsers, ...this.parentUsers];
       this.students = Array.isArray(students) ? students : [];
       this.studentsLoaded = true;
+      this.classes = classes;
+      this.classesLoaded = true;
       this.renderTable();
     } catch (error) {
       console.error('Failed to load users:', error);
@@ -139,13 +146,22 @@ export default class UsersPage {
     if (!container) return;
     const isAdmin = app.user?.role === 'admin';
     const parentView = this.userFilter === 'parent';
-    const sourceUsers = parentView ? this.parentUsers : this.staffUsers;
+    const sourceUsers = parentView
+      ? (Array.isArray(this.parentUsers) ? this.parentUsers : [])
+      : (Array.isArray(this.staffUsers) ? this.staffUsers : []);
     const searchTerm = this.searchTerm.trim().toLocaleLowerCase();
     const users = sourceUsers.filter(user => {
       if (!searchTerm) return true;
-      const linkedStudentText = (user.studentIds || [])
+      const linkedStudentText = this.getParentStudents(user)
         .filter(Boolean)
-        .flatMap(student => [student.code, student.nameKh, student.nameEn])
+        .flatMap(student => [
+          student.code,
+          student.studentCode,
+          student.name,
+          student.nameKh,
+          student.nameEn,
+          student.classId?.name,
+        ])
         .filter(Boolean)
         .join(' ');
       return `${user.name || ''} ${user.email || ''} ${linkedStudentText}`
@@ -153,21 +169,21 @@ export default class UsersPage {
         .includes(searchTerm);
     });
 
+    if (parentView) {
+      this.renderParentGroups(container, users, sourceUsers);
+      return;
+    }
+
     const columns = [
-      { key: 'name', label: t('users.name'), sortable: true },
+      {
+        key: 'name',
+        label: t('users.name'),
+        sortable: true,
+        format: value => this.escapeHtml(this.formatDisplayName(value)),
+      },
       { key: 'email', label: t('users.email'), sortable: true },
-      ...(parentView ? [{
-        key: 'studentIds',
-        label: t('users.linkedStudents'),
-        format: students => this.renderLinkedStudents(students),
-      }, {
-        key: 'studentIds',
-        label: t('students.class'),
-        format: students => this.renderParentClasses(students),
-      }] : [
-        { key: 'role', label: t('users.role'), sortable: true, format: (v) => t(`users.roles.${v}`) },
-        { key: 'active', label: t('common.status'), format: (v) => Badge.renderUserStatus(v) },
-      ]),
+      { key: 'role', label: t('users.role'), sortable: true, format: (v) => t(`users.roles.${v}`) },
+      { key: 'active', label: t('common.status'), format: (v) => Badge.renderUserStatus(v) },
     ];
 
     const actions = {
@@ -189,9 +205,7 @@ export default class UsersPage {
     };
 
     if (this.table) {
-      this.table.emptyMessage = parentView
-        ? (sourceUsers.length ? t('common.noResults') : t('users.noParents'))
-        : (sourceUsers.length ? t('common.noResults') : t('users.noStaff'));
+      this.table.emptyMessage = sourceUsers.length ? t('common.noResults') : t('users.noStaff');
     }
 
     if (!this.table) {
@@ -201,15 +215,203 @@ export default class UsersPage {
         data: users,
         keyField: '_id',
         pagination: false,
-        emptyMessage: parentView
-          ? (sourceUsers.length ? t('common.noResults') : t('users.noParents'))
-          : (sourceUsers.length ? t('common.noResults') : t('users.noStaff')),
+        emptyMessage: sourceUsers.length ? t('common.noResults') : t('users.noStaff'),
         onAction: actions,
       });
     } else {
       this.table.setColumns(columns);
       this.table.setData(users);
     }
+  }
+
+  getParentStudents(parent) {
+    if (Array.isArray(parent?.students)) return parent.students;
+    return Array.isArray(parent?.studentIds) ? parent.studentIds : [];
+  }
+
+  getStudentClass(student) {
+    const classValue = student?.classId;
+    if (classValue && typeof classValue === 'object') return classValue;
+    const classId = String(classValue || '');
+    return this.classes.find(classItem => String(classItem._id) === classId) || null;
+  }
+
+  getParentClassIds(parent) {
+    return [...new Set(this.getParentStudents(parent)
+      .map(student => {
+        const classInfo = this.getStudentClass(student);
+        return classInfo?._id ? String(classInfo._id) : '';
+      })
+      .filter(Boolean))];
+  }
+
+  renderParentGroups(visibleParents, sourceParents) {
+    const userParents = Array.isArray(this.users)
+      ? this.users.filter(user => user?.role === 'parent')
+      : [];
+    const fallbackParents = userParents.length
+      ? userParents
+      : (Array.isArray(this.parentUsers)
+        ? this.parentUsers.filter(user => user?.role === 'parent')
+        : []);
+    const parentsList = Array.isArray(visibleParents) ? visibleParents : fallbackParents;
+    const sourceParentsList = Array.isArray(sourceParents) ? sourceParents : fallbackParents;
+    const container = document.getElementById('usersTable');
+    if (!container) return;
+
+    const selectedClassId = this.selectedParentClassId || 'all';
+    const classCounts = new Map(this.classes.map(classItem => [
+      String(classItem._id),
+      sourceParentsList.filter(parent => this.getParentClassIds(parent).includes(String(classItem._id))).length,
+    ]));
+    const className = classItem => classItem.name
+      || `${classItem.gradeLevel || ''}${classItem.section || ''}`;
+    const isKh = getLanguage() !== 'en';
+
+    const filterPills = [
+      `<button type="button" class="users-parent-filter-pill${selectedClassId === 'all' ? ' active' : ''}" data-parent-class-filter="all" aria-pressed="${selectedClassId === 'all'}"><span>${isKh ? 'ទាំងអស់' : 'All'}</span><span class="users-parent-filter-count">${sourceParentsList.length}</span></button>`,
+      ...this.classes.map(classItem => {
+        const id = String(classItem._id);
+        const name = className(classItem);
+        const selected = id === selectedClassId;
+        return `<button type="button" class="users-parent-filter-pill${selected ? ' active' : ''}" data-parent-class-filter="${this.escapeHtml(id)}" aria-pressed="${selected}"><span>${isKh ? 'ថ្នាក់' : 'Class'} ${this.escapeHtml(name)}</span><span class="users-parent-filter-count">${classCounts.get(id) || 0}</span></button>`;
+      }),
+    ].join('');
+
+    const classFilteredParents = selectedClassId === 'all'
+      ? parentsList
+      : parentsList.filter(parent => this.getParentClassIds(parent).includes(selectedClassId));
+    const groups = selectedClassId === 'all'
+      ? this.classes.map(classItem => ({
+        id: String(classItem._id),
+        name: className(classItem),
+        parents: classFilteredParents.filter(parent =>
+          this.getParentClassIds(parent).includes(String(classItem._id))
+        ),
+      })).filter(group => group.parents.length)
+      : [{
+        id: selectedClassId,
+        name: className(this.classes.find(classItem => String(classItem._id) === selectedClassId) || {}),
+        parents: classFilteredParents,
+      }];
+
+    if (selectedClassId === 'all') {
+      const unassignedParents = classFilteredParents.filter(parent => !this.getParentClassIds(parent).length);
+      if (unassignedParents.length) {
+        groups.push({
+          id: 'unassigned',
+          name: isKh ? 'មិនទាន់ភ្ជាប់ថ្នាក់' : 'No class assigned',
+          parents: unassignedParents,
+        });
+      }
+    }
+
+    const emptyTitle = sourceParentsList.length
+      ? t('common.noResults')
+      : t('users.noParents');
+    const emptySubtitle = isKh
+      ? 'សូមបន្ថែមមាតាបិតា និងភ្ជាប់សិស្សទៅថ្នាក់រៀន'
+      : 'Add parent accounts and link them to students in a class.';
+    const emptyState = `
+      <div class="users-parent-empty" role="status">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <circle cx="9" cy="8" r="3"></circle>
+          <path d="M3 20v-1a6 6 0 0 1 12 0v1"></path>
+          <path d="M17 11a3 3 0 1 0-1-5.8M18 14a5 5 0 0 1 3 4.6V20"></path>
+        </svg>
+        <strong>${this.escapeHtml(emptyTitle)}</strong>
+        <span>${this.escapeHtml(emptySubtitle)}</span>
+      </div>
+    `;
+
+    container.innerHTML = `
+      <div class="users-parent-groups">
+        <div class="users-parent-filter-pills" role="group" aria-label="${isKh ? 'តម្រងតាមថ្នាក់' : 'Filter by class'}">${filterPills}</div>
+        ${groups.length
+          ? groups.map(group => this.renderParentGroup(group, isKh)).join('')
+          : emptyState}
+      </div>
+    `;
+  }
+
+  renderParentGroup(group, isKh) {
+    const studentsLabel = isKh ? 'សិស្ស' : 'Students';
+    const contactLabel = isKh ? 'អ៊ីមែល និងទូរស័ព្ទ' : 'Email & phone';
+    const actionsLabel = t('common.actions');
+    const groupTitle = group.id === 'unassigned'
+      ? group.name
+      : (isKh ? `មាតាបិតាសិស្សថ្នាក់ ${group.name}` : `Parents of students in ${group.name}`);
+    const canManage = app.user?.role === 'owner';
+    const rows = group.parents.map(parent => {
+      const children = this.getParentStudents(parent);
+      const firstChild = children.find(Boolean);
+      const phone = parent.phone || firstChild?.parentPhone || firstChild?.guardianPhone || '';
+      const linkedStudents = children.filter(Boolean).length
+        ? children.filter(Boolean).map(student => {
+          const classInfo = this.getStudentClass(student);
+          const classBadge = classInfo?.name
+            || (classInfo ? `${classInfo.gradeLevel || ''}${classInfo.section || ''}` : '');
+          const code = student.studentCode || student.code || '';
+          return `
+            <li class="users-parent-student">
+              <span class="users-parent-student-name">${this.escapeHtml(this.formatDisplayName(student.name || student.nameKh, student.nameEn))}</span>
+              ${classBadge ? `<span class="users-parent-class-badge">${this.escapeHtml(classBadge)}</span>` : ''}
+              ${code ? `<span class="users-parent-student-code">${this.escapeHtml(code)}</span>` : ''}
+            </li>
+          `;
+        }).join('')
+        : `<li class="text-muted">—</li>`;
+
+      return `
+        <tr>
+          <td><strong class="users-parent-name">${this.escapeHtml(this.formatDisplayName(parent.name))}</strong></td>
+          <td class="users-parent-contact">
+            <a href="mailto:${this.escapeHtml(parent.email || '')}">${this.escapeHtml(parent.email || '—')}</a>
+            ${phone ? `<a href="tel:${this.escapeHtml(phone)}">${this.escapeHtml(phone)}</a>` : ''}
+          </td>
+          <td><ul class="users-parent-student-list">${linkedStudents}</ul></td>
+          <td>${Badge.renderUserStatus(parent.active)}</td>
+          <td class="users-parent-actions">
+            ${canManage ? `
+              <button type="button" class="btn btn-ghost btn-sm action-edit" data-key="${this.escapeHtml(parent._id)}" aria-label="${t('common.edit')}">${t('common.edit')}</button>
+              <button type="button" class="btn btn-ghost btn-sm action-delete" data-key="${this.escapeHtml(parent._id)}" aria-label="${isKh ? 'លុប' : 'Delete'}">${isKh ? 'លុប' : 'Delete'}</button>
+            ` : '<span class="text-muted">—</span>'}
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <section class="users-parent-class-group" aria-labelledby="parent-group-${this.escapeHtml(group.id)}">
+        <header class="users-parent-class-heading">
+          <h3 id="parent-group-${this.escapeHtml(group.id)}">${this.escapeHtml(groupTitle)}</h3>
+          <span>${group.parents.length}</span>
+        </header>
+        <div class="table-wrapper table-responsive users-parent-table-wrapper">
+          <table class="table users-parent-table">
+            <thead>
+              <tr>
+                <th>${t('users.name')}</th>
+                <th>${contactLabel}</th>
+                <th>${studentsLabel}</th>
+                <th>${t('common.status')}</th>
+                <th>${actionsLabel}</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  formatDisplayName(rawName, englishName = '') {
+    const name = String(rawName || '').trim();
+    const englishMatch = name.match(/\(([^()]*)\)\s*$/);
+    if (getLanguage() === 'en') {
+      return String(englishName || englishMatch?.[1] || name).trim();
+    }
+    return name.replace(/\s*\([^()]*\)\s*$/, '').trim();
   }
 
   bindEvents() {
@@ -231,9 +433,21 @@ export default class UsersPage {
       this.renderTable();
     });
     document.getElementById('usersTable')?.addEventListener('click', event => {
+      const classFilterButton = event.target.closest('[data-parent-class-filter]');
+      if (classFilterButton) {
+        this.selectedParentClassId = classFilterButton.dataset.parentClassFilter;
+        this.renderTable();
+        return;
+      }
+
       const button = event.target.closest('button[data-key]');
       if (!button) return;
-      if (button.classList.contains('action-reset')) {
+      if (button.classList.contains('action-edit')) {
+        const parent = this.parentUsers.find(user => String(user._id) === button.dataset.key);
+        if (parent && app.user?.role === 'owner') this.openModal(parent);
+      } else if (button.classList.contains('action-delete')) {
+        this.deleteParent(button.dataset.key);
+      } else if (button.classList.contains('action-reset')) {
         this.resetPassword(button.dataset.key);
       } else if (button.classList.contains('action-toggle')) {
         this.toggleUser(button.dataset.key, button.dataset.active === 'true');
@@ -708,21 +922,22 @@ export default class UsersPage {
     }
   }
 
-  renderLinkedStudents(students = []) {
-    const linkedStudents = students.filter(Boolean);
-    if (!linkedStudents.length) return '<span class="text-muted">—</span>';
-    return `<ul class="linked-student-list">${linkedStudents.map(student => `
-      <li><strong>${this.escapeHtml(student.code || '')}</strong> ${this.escapeHtml(student.nameKh || '')}${student.nameEn ? ` <span class="text-muted">(${this.escapeHtml(student.nameEn)})</span>` : ''}</li>
-    `).join('')}</ul>`;
-  }
+  async deleteParent(userId) {
+    const isKh = getLanguage() !== 'en';
+    const confirmed = await confirmDialog(
+      isKh ? 'តើអ្នកពិតជាចង់លុបគណនីមាតាបិតានេះមែនទេ?' : 'Are you sure you want to delete this parent account?',
+      { title: isKh ? 'លុបគណនីមាតាបិតា' : 'Delete parent account', danger: true }
+    );
+    if (!confirmed) return;
 
-  renderParentClasses(students = []) {
-    const classes = [...new Set(
-      students.filter(Boolean).map(student => student.classId?.name).filter(Boolean)
-    )];
-    return classes.length
-      ? classes.map(name => this.escapeHtml(name)).join(', ')
-      : '<span class="text-muted">—</span>';
+    try {
+      await api.deleteParentUser(userId);
+      toast.success(isKh ? 'បានលុបគណនីមាតាបិតាដោយជោគជ័យ' : 'Parent account deleted successfully');
+      await this.loadUsers();
+    } catch (error) {
+      console.error('Failed to delete parent account:', error);
+      toast.error(error.data?.error || t('messages.error'));
+    }
   }
 
   escapeHtml(value) {

@@ -539,6 +539,14 @@ p { color: var(--color-grey); }
   flex: 1;
   overflow-y: auto;
   padding: var(--space-4) 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar-nav::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .nav-list {
@@ -548,8 +556,8 @@ p { color: var(--color-grey); }
 .nav-link {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-5);
+  gap: 4px;
+  padding: 9px 14px;
   color: rgba(255, 255, 255, 0.75);
   text-decoration: none;
   font-size: var(--font-size-base);
@@ -4105,6 +4113,168 @@ input[type="number"] {
   font-weight: 600;
 }
 
+.users-parent-filter-pills {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.users-parent-filter-pills::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.users-parent-filter-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-grey);
+  background: var(--color-white);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.users-parent-filter-pill.active {
+  border-color: var(--color-navy);
+  color: var(--color-white);
+  background: var(--color-navy);
+}
+
+.users-parent-filter-count,
+.users-parent-class-heading > span {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--color-navy);
+  background: rgba(15, 23, 42, 0.08);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.users-parent-filter-pill.active .users-parent-filter-count {
+  color: var(--color-navy);
+  background: var(--color-white);
+}
+
+.users-parent-class-group {
+  margin-top: 20px;
+}
+
+.users-parent-class-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.users-parent-class-heading h3 {
+  margin: 0;
+  color: var(--color-navy);
+  font-size: 15px;
+}
+
+.users-parent-table-wrapper {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.users-parent-table {
+  width: 100%;
+  min-width: 700px;
+}
+
+.users-parent-table th,
+.users-parent-table td {
+  vertical-align: middle;
+}
+
+#usersTable .table th {
+  white-space: nowrap;
+}
+
+.users-parent-contact {
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+
+.users-parent-contact a {
+  display: block;
+  color: inherit;
+}
+
+.users-parent-student-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.users-parent-student {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.users-parent-class-badge {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--color-navy);
+  background: rgba(15, 23, 42, 0.08);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.users-parent-student-code {
+  color: var(--color-grey);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.users-parent-actions {
+  min-width: 130px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.users-parent-empty {
+  display: flex;
+  min-height: 220px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 24px;
+  color: var(--color-grey);
+  text-align: center;
+}
+
+.users-parent-empty svg {
+  color: var(--color-grey);
+}
+
+.users-parent-empty strong {
+  color: var(--color-navy);
+}
+
 .linked-student-list {
   display: grid;
   gap: 2px;
@@ -4159,8 +4329,6 @@ input[type="number"] {
 }
 
 .nav-link {
-  gap: 8px;
-  padding: 8px 12px;
   font-size: 13px;
 }
 
@@ -5190,40 +5358,29 @@ textarea {
     min-height: 0;
   }
 
-  .messages-page-header {
-    flex-shrink: 0;
-    margin-bottom: 0;
-  }
-
-  .messages-page-header p {
-    margin: 4px 0 0;
-    font-size: 12px;
-    line-height: 1.3;
-  }
-
-  .messages-page-header h1 {
-    font-size: 20px;
-    line-height: 1.2;
-  }
-
   .messages-layout {
     display: flex;
-    min-height: 460px;
-    height: calc(100vh - 110px);
-    max-height: calc(100vh - 110px);
+    min-height: 0;
+    height: calc(100vh - 105px);
+    max-height: 760px;
+    flex: 1 1 auto;
     overflow: hidden;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-xl);
+    border-radius: 16px;
     background: var(--color-white);
     box-shadow: var(--shadow-sm);
   }
 
   .messages-contacts-pane {
     display: flex;
-    min-width: 0;
+    width: 310px;
+    min-width: 310px;
+    max-width: 310px;
     min-height: 0;
-    flex: 0 0 350px;
+    flex-shrink: 0;
     flex-direction: column;
+    height: 100%;
+    overflow: hidden;
     border-right: 1px solid var(--color-border);
     background: #FCFCFD;
   }
@@ -5254,15 +5411,22 @@ textarea {
 
   .messages-filter-pills {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 6px;
-    padding: 4px 12px 10px;
+    overflow-x: auto;
+    padding: 4px 12px 4px;
+    scrollbar-width: none;
+  }
+
+  .messages-filter-pills::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   .messages-filter-pill {
     display: inline-flex;
-    min-width: 0;
-    flex: 1 1 calc(50% - 6px);
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
     gap: 5px;
@@ -5270,9 +5434,9 @@ textarea {
     border-radius: 999px;
     background: var(--color-white);
     color: var(--color-grey);
-    padding: 6px 7px;
+    padding: 5px 10px;
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
     white-space: nowrap;
   }
@@ -5308,7 +5472,7 @@ textarea {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 4px 8px 10px;
+    padding: 0 8px 10px;
   }
 
   .messages-contact {
@@ -5476,10 +5640,10 @@ textarea {
 
   .messages-thread-pane {
     display: flex;
+    flex: 1;
     min-width: 0;
     min-height: 0;
     height: 100%;
-    flex: 1 1 0;
     flex-direction: column;
     overflow: hidden;
     background: #fff;
@@ -5491,7 +5655,7 @@ textarea {
     min-height: 72px;
     align-items: center;
     gap: 12px;
-    padding: 12px 20px;
+    padding: 12px 18px;
     border-bottom: 1px solid #E2E8F0;
   }
 
@@ -5630,9 +5794,17 @@ textarea {
 
   .messages-starters > div {
     display: flex;
+    flex-wrap: nowrap;
     gap: 7px;
     overflow-x: auto;
     padding-bottom: 7px;
+    scrollbar-width: none;
+  }
+
+  .messages-starters > div::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   .messages-starter-chip {
@@ -5795,13 +5967,26 @@ textarea {
     line-height: 1;
   }
 
-  @media (max-width: 900px) {
-    .messages-contacts-pane {
-      flex-basis: 310px;
+  @media (max-width: 899px) {
+    .messages-back-button {
+      display: inline-flex;
+      width: auto;
+      height: auto;
+      min-width: 34px;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      line-height: 1.2;
+      white-space: nowrap;
     }
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 899px) {
+    .page-content:has(.messages-page) {
+      padding-bottom: var(--bottom-nav-height);
+    }
+
     .bottom-nav-item {
       min-width: 0;
       flex: 1 1 0;
@@ -5818,13 +6003,17 @@ textarea {
 
     .messages-layout {
       flex-direction: column;
-      height: calc(100dvh - var(--bottom-nav-height) - 110px);
+      height: auto;
       min-height: 0;
-      max-height: calc(100dvh - var(--bottom-nav-height) - 110px);
+      max-height: none;
+      flex: 1 1 auto;
     }
 
     .messages-contacts-pane,
     .messages-thread-pane {
+      width: 100%;
+      min-width: 0;
+      max-width: none;
       height: 100%;
       flex: 1 1 100%;
     }
@@ -5843,10 +6032,6 @@ textarea {
 
     .messages-layout.has-active-chat .messages-thread-pane {
       display: flex;
-    }
-
-    .messages-back-button {
-      display: inline-flex;
     }
 
     .messages-thread-header {
@@ -5875,16 +6060,6 @@ textarea {
   }
 
   @media (max-width: 420px) {
-    .messages-page-header {
-      margin-bottom: 0;
-    }
-
-    .messages-layout {
-      height: calc(100dvh - var(--bottom-nav-height) - 110px);
-      min-height: 0;
-      max-height: calc(100dvh - var(--bottom-nav-height) - 110px);
-    }
-
     .messages-send-button span {
       display: none;
     }
@@ -6600,41 +6775,41 @@ textarea {
   gap: 6px;
 }
 
+.tuition-income-request-wrapper {
+  overflow-x: hidden;
+}
+
 .tuition-income-table {
-  min-width: 1140px;
+  width: 100%;
+  min-width: 0;
   table-layout: fixed;
 }
 
 .tuition-income-table th {
-  white-space: normal;
-  vertical-align: bottom;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 .tuition-income-table th:nth-child(1),
-.tuition-income-table td:nth-child(1) { width: 15%; }
+.tuition-income-table td:nth-child(1) { width: 12%; }
 .tuition-income-table th:nth-child(2),
-.tuition-income-table td:nth-child(2) { width: 16%; }
+.tuition-income-table td:nth-child(2) { width: 18%; }
 .tuition-income-table th:nth-child(3),
-.tuition-income-table td:nth-child(3) { width: 18%; }
+.tuition-income-table td:nth-child(3) { width: 19%; }
 .tuition-income-table th:nth-child(4),
-.tuition-income-table td:nth-child(4) { width: 9%; }
+.tuition-income-table td:nth-child(4) { width: 13%; }
 .tuition-income-table th:nth-child(5),
-.tuition-income-table td:nth-child(5) { width: 15%; }
+.tuition-income-table td:nth-child(5) { width: 13%; }
 .tuition-income-table th:nth-child(6),
-.tuition-income-table td:nth-child(6) { width: 12%; }
-.tuition-income-table th:nth-child(7),
-.tuition-income-table td:nth-child(7) { width: 8%; }
-.tuition-income-table th:nth-child(8),
-.tuition-income-table td:nth-child(8) { width: 7%; }
+.tuition-income-table td:nth-child(6) { width: 25%; }
 
 .tuition-income-table td {
+  overflow-wrap: anywhere;
   padding: 10px 8px;
-  vertical-align: top;
-}
-
-.tuition-income-request-cell,
-.tuition-income-amount-summary {
-  display: table-cell;
+  vertical-align: middle;
 }
 
 .tuition-income-request-cell {
@@ -6645,12 +6820,20 @@ textarea {
   display: block;
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tuition-income-request-date {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-grey);
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
 .tuition-income-request-status {
   display: inline-flex;
-  margin-top: 5px;
   white-space: nowrap;
 }
 
@@ -6682,51 +6865,101 @@ textarea {
 }
 
 .tuition-income-category-badge {
-  margin-bottom: 5px;
+  display: table;
+  max-width: 100%;
+  margin-bottom: 4px;
+  overflow: hidden;
+  padding: 3px 7px;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tuition-income-category-tuition {
+  background: #DBEAFE;
+  color: #1D4ED8;
+}
+
+.tuition-income-category-uniform {
+  background: #FCE7F3;
+  color: #BE185D;
+}
+
+.tuition-income-category-material {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.tuition-income-category-exam {
+  background: #FEF3C7;
+  color: #B45309;
 }
 
 .tuition-income-item-name,
 .tuition-income-assigned-by {
   display: block;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tuition-income-item-name {
-  margin-bottom: 3px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .tuition-income-assigned-by {
   color: var(--color-grey);
-  font-size: 12px;
-}
-
-.tuition-income-period {
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
 .tuition-income-amount-summary > * {
   display: block;
-  margin-bottom: 3px;
-  white-space: nowrap;
+  margin-bottom: 4px;
 }
 
 .tuition-income-amount-summary > :last-child {
   margin-bottom: 0;
 }
 
+.tuition-income-amount-summary strong {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tuition-income-amount-summary span {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .tuition-income-remaining-paid {
-  color: var(--color-green);
+  color: #16A34A;
 }
 
 .tuition-income-remaining-due {
-  color: #a16207;
+  color: #D97706;
+}
+
+.tuition-income-status-cell {
+  white-space: nowrap;
+}
+
+.tuition-income-status-cell > * {
+  display: table;
+  margin-bottom: 5px;
+}
+
+.tuition-income-status-cell > :last-child {
+  margin-bottom: 0;
 }
 
 .tuition-income-ai-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 3px 6px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -6739,26 +6972,56 @@ textarea {
 }
 
 .tuition-income-receipt-button {
-  padding: 5px 4px;
-  font-size: 11px;
+  padding: 5px 7px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
-.tuition-income-actions {
-  align-items: stretch;
-  flex-direction: column;
+.tuition-income-compact-actions {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
   flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
-.tuition-income-actions .btn {
-  padding: 5px 4px;
-  font-size: 11px;
+.tuition-income-compact-actions .btn {
+  min-height: 30px;
+  padding: 5px 7px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
 .tuition-income-action-status {
   display: inline-block;
   white-space: nowrap;
+}
+
+.tuition-income-empty-state {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+  color: var(--color-grey);
+  text-align: center;
+}
+
+.tuition-income-empty-state svg {
+  width: 38px;
+  height: 38px;
+  color: #94A3B8;
+}
+
+.tuition-income-empty-state strong {
+  color: var(--color-navy);
+  font-size: 14px;
+}
+
+.tuition-income-empty-state span {
+  font-size: 12px;
 }
 
 .tuition-income-receipt-preview img {

@@ -191,6 +191,7 @@ export default class TuitionIncomePage {
   renderPage() {
     const requests = this.getFilteredRequests();
     const filters = ['all', 'pending', 'approved', 'rejected'];
+    const isKh = getLanguage() !== 'en';
     const visibleClasses = this.classFilter === 'all'
       ? this.classBreakdown
       : this.classBreakdown.filter(item => item.classId === this.classFilter);
@@ -293,21 +294,32 @@ export default class TuitionIncomePage {
               `).join('')}
             </div>
           </div>
-          <div class="table-wrapper table-responsive">
+          <div class="table-wrapper table-responsive tuition-income-request-wrapper">
             <table class="table tuition-income-table">
               <thead><tr>
                 <th>${t('tuitionIncome.requestNo')}</th>
-                <th>សិស្ស និងមាតាបិតា (Student &amp; Parent)</th>
-                <th>ប្រភេទ / មុខទំនិញ (Category &amp; Item)</th>
-                <th>ខែ / កាលបរិច្ឆេទ (Period / Date)</th>
-                <th>ទឹកប្រាក់ (Amount Summary)</th>
-                <th>${t('tuitionIncome.aiCheck')}</th>
-                <th>វិក្កយបត្រ (Receipt)</th>
-                <th>${t('common.actions')}</th>
+                <th>${isKh ? 'សិស្ស និងមាតាបិតា' : 'Student &amp; Parent'}</th>
+                <th>${isKh ? 'ប្រភេទ និងមុខទំនិញ' : 'Category &amp; Item'}</th>
+                <th>${isKh ? 'ទឹកប្រាក់' : 'Amount'}</th>
+                <th>${isKh ? 'ស្ថានភាព និង AI' : 'Status &amp; AI'}</th>
+                <th>${isKh ? 'វិក្កយបត្រ និងសកម្មភាព' : 'Receipt &amp; Actions'}</th>
               </tr></thead>
               <tbody>
                 ${requests.length ? requests.map(request => this.renderRequestRow(request)).join('') : `
-                  <tr><td colspan="8" class="text-center text-muted">${t('tuitionIncome.noRequests')}</td></tr>
+                  <tr>
+                    <td colspan="6">
+                      <div class="tuition-income-empty-state">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                          <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                          <path d="M3 9h18M7 15h3m8-3h-2a2 2 0 0 0 0 4h2v-4Z"></path>
+                        </svg>
+                        <strong>${isKh ? 'មិនមានសំណើបង់ប្រាក់ទេ' : 'No payment requests'}</strong>
+                        <span>${isKh
+                          ? 'សំណើបង់ប្រាក់របស់មាតាបិតានឹងបង្ហាញនៅទីនេះដោយស្វ័យប្រវត្តិ'
+                          : 'Parent payment requests will appear here automatically.'}</span>
+                      </div>
+                    </td>
+                  </tr>
                 `}
               </tbody>
             </table>
@@ -496,6 +508,7 @@ export default class TuitionIncomePage {
   renderRequestRow(request) {
     const status = request.status === 'confirmed' ? 'approved' : request.status;
     const aiVerified = request.aiVerification?.verified === true;
+    const isKh = getLanguage() !== 'en';
     const amountCents = request.amountCents || 0;
     const totalCents = request.invoiceTotalCents || 0;
     const remainingCents = request.remainingAfterApprovalCents
@@ -504,23 +517,33 @@ export default class TuitionIncomePage {
     const isApproved = request.status === 'confirmed';
     const isRejected = request.status === 'rejected';
     const isStoreCharge = request.billingCategory !== 'tuition';
-    const categoryLabel = isStoreCharge
-      ? t(`storeCharges.${request.billingCategory}`)
-      : t('storeCharges.tuitionRevenue');
+    const categoryLabels = isKh
+      ? { tuition: 'ថ្លៃសិក្សា', uniform: 'ឯកសណ្ឋាន', material: 'សម្ភារៈសិក្សា', exam: 'ថ្លៃប្រឡង' }
+      : { tuition: 'Tuition', uniform: 'Uniform', material: 'Study materials', exam: 'Exam fee' };
+    const categoryLabel = categoryLabels[request.billingCategory] || t(`storeCharges.${request.billingCategory}`);
     const itemName = formatDisplayName(request.billingItemNameKm, request.billingItemNameEn);
-    const assignedByLabel = getLanguage() === 'en' ? 'Assigned by:' : 'កំណត់ដោយ៖';
+    const assignedByLabel = isKh ? 'កំណត់ដោយ៖' : 'Assigned by:';
     const reference = request.aiVerification?.detectedRef || request.transactionReference || '';
     const showReference = reference && reference !== request.requestNo;
     const studentName = formatStudentName(request.studentId);
     const parentName = formatDisplayName(request.parentId?.name);
     const dateLabel = isStoreCharge
       ? formatDateOnly(request.requestedAt || request.createdAt)
-      : request.invoiceId?.month || '—';
+      : request.invoiceId?.month || formatDateOnly(request.requestedAt || request.createdAt);
+    const amountLabel = app.formatCurrency(amountCents);
+    const totalLabel = app.formatCurrency(totalCents);
+    const remainingLabel = app.formatCurrency(remainingCents);
+    const actionStatus = isApproved
+      ? (isKh ? 'បានបញ្ជាក់ ✓' : 'Approved ✓')
+      : isRejected ? (isKh ? 'បានបដិសេធ' : 'Rejected') : '';
+    const aiSummary = isKh
+      ? request.aiVerification?.summaryKm
+      : request.aiVerification?.summaryEn || request.aiVerification?.summaryKm;
     return `
       <tr>
         <td class="tuition-income-request-cell">
           <strong class="tuition-income-request-number">${escapeHtml(request.requestNo || '—')}</strong>
-          <span class="badge tuition-income-request-status ${status === 'approved' ? 'badge-success' : status === 'rejected' ? 'badge-danger' : 'badge-warning'}">${statusLabel(request.status)}</span>
+          <span class="tuition-income-request-date">${escapeHtml(dateLabel)}</span>
         </td>
         <td>
           <div class="tuition-income-student-line">
@@ -530,39 +553,37 @@ export default class TuitionIncomePage {
           <span class="tuition-income-parent-name">${escapeHtml(parentName || '—')}</span>
         </td>
         <td>
-          <span class="badge tuition-income-category-badge">${escapeHtml(categoryLabel)}</span>
-          ${isStoreCharge ? `
-            <span class="tuition-income-item-name">${escapeHtml(itemName || '—')}</span>
-            <span class="tuition-income-assigned-by">${assignedByLabel} ${escapeHtml(formatDisplayName(request.assignedByTeacherName) || '—')}</span>
+          <span class="badge tuition-income-category-badge tuition-income-category-${escapeHtml(request.billingCategory || 'tuition')}">${escapeHtml(categoryLabel)}</span>
+          ${itemName ? `<span class="tuition-income-item-name" title="${escapeHtml(itemName)}">${escapeHtml(itemName)}</span>` : ''}
+          ${request.assignedByTeacherName ? `
+            <span class="tuition-income-assigned-by" title="${escapeHtml(formatDisplayName(request.assignedByTeacherName))}">${assignedByLabel} ${escapeHtml(formatDisplayName(request.assignedByTeacherName))}</span>
           ` : ''}
         </td>
-        <td class="tuition-income-period">${escapeHtml(dateLabel)}</td>
         <td class="tuition-income-amount-summary">
-          <strong>ដាក់ស្នើ៖ ${app.formatCurrency(amountCents)}</strong>
-          <span>សរុប៖ ${app.formatCurrency(totalCents)}</span>
+          <strong>${escapeHtml(amountLabel)}</strong>
           <span class="${remainingCents === 0 ? 'tuition-income-remaining-paid' : 'tuition-income-remaining-due'}">
-            នៅសល់៖ ${app.formatCurrency(remainingCents)}
+            ${isKh ? 'សរុប' : 'Total'} ${escapeHtml(totalLabel)} · ${isKh ? 'សល់' : 'Due'} ${escapeHtml(remainingLabel)}
           </span>
         </td>
-        <td>
+        <td class="tuition-income-status-cell">
+          <span class="badge tuition-income-request-status ${status === 'approved' ? 'badge-success' : status === 'rejected' ? 'badge-danger' : 'badge-warning'}">${statusLabel(request.status)}</span>
           <span class="badge tuition-income-ai-badge ${aiVerified ? 'badge-success' : 'badge-warning'}"
-            title="${escapeHtml(request.aiVerification?.summaryKm || '')}">
+            title="${escapeHtml(aiSummary || '')}">
             <span aria-hidden="true">${aiVerified ? '✓' : '!'}</span>
-            ${aiVerified ? 'AI ត្រឹមត្រូវ' : 'ត្រូវការពិនិត្យ'}
+            ${aiVerified
+              ? (isKh ? 'AI ត្រឹមត្រូវ' : 'AI verified')
+              : (isKh ? 'ត្រូវការពិនិត្យ' : 'Review needed')}
           </span>
-          ${showReference ? `<span class="tuition-income-ai-reference">${escapeHtml(reference)}</span>` : ''}
+          ${showReference ? `<span class="tuition-income-ai-reference" title="${escapeHtml(reference)}">${escapeHtml(reference)}</span>` : ''}
         </td>
         <td>
-          ${request.receiptUrl ? `<button type="button" class="btn btn-secondary btn-sm tuition-income-receipt-button" data-income-receipt="${escapeHtml(request._id)}">មើលរូបភាព</button>` : '—'}
-        </td>
-        <td>
+          <div class="tuition-income-actions tuition-income-compact-actions">
+            ${request.receiptUrl ? `<button type="button" class="btn btn-secondary btn-sm tuition-income-receipt-button" data-income-receipt="${escapeHtml(request._id)}">${isKh ? 'មើលវិក្កយបត្រ' : 'View receipt'}</button>` : ''}
           ${isPending ? `
-            <div class="tuition-income-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-income-approve="${escapeHtml(request._id)}">អនុម័ត</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-income-reject="${escapeHtml(request._id)}">បដិសេធ</button>
-            </div>
-          ` : isApproved ? '<span class="tuition-income-action-status">បានបញ្ជាក់ ✓</span>'
-            : isRejected ? '<span class="tuition-income-action-status">បានបដិសេធ</span>' : '—'}
+            <button type="button" class="btn btn-primary btn-sm" data-income-approve="${escapeHtml(request._id)}">${t('tuitionIncome.approve')}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-income-reject="${escapeHtml(request._id)}">${t('tuitionIncome.reject')}</button>
+          ` : actionStatus ? `<span class="tuition-income-action-status">${actionStatus}</span>` : ''}
+          </div>
         </td>
       </tr>
     `;

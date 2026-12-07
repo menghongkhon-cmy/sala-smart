@@ -7,6 +7,43 @@ class ApiClient {
   constructor() {
     this.baseUrl = '/api';
     this.csrfToken = null;
+    this.isHandlingUnauthorized = false;
+  }
+
+  async handleUnauthorized(endpoint) {
+    if (this.isHandlingUnauthorized) return;
+    this.isHandlingUnauthorized = true;
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        Object.keys(localStorage)
+          .filter(key => /auth|token/i.test(key))
+          .forEach(key => localStorage.removeItem(key));
+      }
+    } catch (error) {
+      console.warn('Unable to clear local authentication tokens:', error);
+    }
+
+    if (endpoint !== '/auth/logout') {
+      try {
+        const response = await fetch(`${this.baseUrl}/auth/logout`, {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (!response.ok) {
+          console.warn('Unable to clear expired session cookie:', response.status);
+        }
+      } catch (error) {
+        console.warn('Unable to clear expired session cookie:', error);
+      }
+    }
+
+    if (
+      typeof window !== 'undefined'
+      && (window.location.pathname !== '/' || window.location.hash)
+    ) {
+      window.location.replace('/');
+    }
   }
 
   async request(endpoint, options = {}) {
@@ -35,6 +72,7 @@ class ApiClient {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        if (response.status === 401) await this.handleUnauthorized(endpoint);
         const error = new Error(data.error || 'Request failed');
         error.status = response.status;
         error.data = data;
@@ -114,6 +152,10 @@ class ApiClient {
       method: 'PATCH',
       body: userData,
     });
+  }
+
+  async deleteParentUser(id) {
+    return this.request(`/users/${id}`, { method: 'DELETE' });
   }
 
   async resetPassword(id, password) {
