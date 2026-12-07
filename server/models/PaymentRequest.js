@@ -150,7 +150,7 @@ paymentRequestSchema.pre('validate', function(next) {
     this.transactionReference = undefined;
   }
   if (Boolean(this.invoiceId) === Boolean(this.studentFeeChargeId)) {
-    this.invalidate('invoiceId', 'A payment request must reference exactly one invoice or store charge');
+    this.invalidate('invoiceId', 'A payment request must reference exactly one tuition invoice or fee charge');
   }
   if (!this.requestNo) {
     this.requestNo = generateUniqueRequestNo();

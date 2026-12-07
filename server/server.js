@@ -96,6 +96,7 @@ app.use('/api/parent', require('./routes/parent'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/classes', require('./routes/classes'));
 app.use('/api/students', require('./routes/students'));
+app.use('/api/extra-classes', require('./routes/extraClasses'));
 app.use('/api/invoices', require('./routes/invoices'));
 app.use('/api/payments', require('./routes/payments'));
 app.use('/api/store-charges', require('./routes/storeCharges'));

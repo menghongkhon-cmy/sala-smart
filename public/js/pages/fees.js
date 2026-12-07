@@ -14,6 +14,7 @@ export default class FeesPage {
     this.params = params;
     this.invoices = [];
     this.paymentRequests = [];
+    this.extraClassFees = [];
     this.classes = [];
     this.currentMonth = app.getCurrentMonth();
     this.filters = { month: this.currentMonth, classId: '', status: '' };
@@ -128,6 +129,10 @@ export default class FeesPage {
             <div id="invoicesTable"></div>
           </div>
         </div>
+        <section class="card">
+          <div class="card-header"><h2 class="card-title">${t('extraClasses.feeLedgerTitle')}</h2></div>
+          <div class="card-body"><div id="extraClassFeesTable"></div></div>
+        </section>
       </section>
     `;
   }
@@ -150,10 +155,17 @@ export default class FeesPage {
       Object.keys(params).forEach(key => {
         if (params[key] === '' || params[key] === null) delete params[key];
       });
+      const extraClassParams = { ...params };
+      if (extraClassParams.status === 'overdue') delete extraClassParams.status;
 
-      const result = await api.getInvoices(params);
+      const [result, extraClassFees] = await Promise.all([
+        api.getInvoices(params),
+        api.getExtraClassFees(extraClassParams),
+      ]);
       this.invoices = result.invoices || [];
+      this.extraClassFees = extraClassFees || [];
       this.renderTable();
+      this.renderExtraClassFees();
     } catch (error) {
       console.error('Failed to load invoices:', error);
       toast.error(t('messages.error'));
@@ -208,6 +220,39 @@ export default class FeesPage {
     } else {
       this.table.setData(this.invoices);
     }
+  }
+
+  renderExtraClassFees() {
+    const container = document.getElementById('extraClassFeesTable');
+    if (!container) return;
+    container.innerHTML = this.extraClassFees.length ? `
+      <div class="table-wrapper table-responsive">
+        <table class="table">
+          <thead><tr>
+            <th>${t('fees.studentName')}</th>
+            <th>${t('extraClasses.title')}</th>
+            <th>${t('fees.month')}</th>
+            <th>${t('fees.className')}</th>
+            <th>${t('fees.amount')}</th>
+            <th>${t('fees.paid')}</th>
+            <th>${t('fees.balance')}</th>
+            <th>${t('common.status')}</th>
+          </tr></thead>
+          <tbody>${this.extraClassFees.map(fee => `
+            <tr>
+              <td>${escapeHtml(fee.studentId?.nameKh || fee.studentId?.nameEn || fee.studentId?.code || '—')}</td>
+              <td>${escapeHtml(fee.extraClassId?.name || fee.itemNameEn || '—')}</td>
+              <td>${escapeHtml(fee.month || '—')}</td>
+              <td>${escapeHtml(fee.classId?.name || '—')}</td>
+              <td>${app.formatCurrency(Math.round(Number(fee.totalAmountUsd || 0) * 100))}</td>
+              <td>${app.formatCurrency(Math.round(Number(fee.paidAmountUsd || 0) * 100))}</td>
+              <td>${app.formatCurrency(Math.round(Number(fee.remainingAmountUsd || 0) * 100))}</td>
+              <td>${Badge.render(fee.status)}</td>
+            </tr>
+          `).join('')}</tbody>
+        </table>
+      </div>
+    ` : `<p class="text-muted">${t('extraClasses.noFees')}</p>`;
   }
 
   bindEvents() {
@@ -276,7 +321,7 @@ export default class FeesPage {
               <td>${escapeHtml(request.requestNo)}</td>
               <td>${escapeHtml(request.studentId?.nameKh || request.studentId?.code || '—')}</td>
               <td>${escapeHtml(request.parentId?.name || '—')}</td>
-              <td>${escapeHtml(request.invoiceId?.month || '—')}</td>
+              <td>${escapeHtml(request.invoiceId?.month || request.studentFeeChargeId?.itemNameKm || '—')}</td>
               <td>${app.formatCurrency(request.amountCents)}</td>
               <td>${Badge.renderPaymentMethod(request.method)}</td>
               <td>${escapeHtml(request.transactionReference || request.requestNo || '—')}</td>

@@ -711,9 +711,13 @@ export default class ParentPortalPage {
               const totalCents = Math.round(Number(charge.totalAmountUsd || 0) * 100);
               const paidCents = Math.round(Number(charge.paidAmountUsd || 0) * 100);
               const remainingCents = Math.round(Number(charge.remainingAmountUsd || 0) * 100);
+              const itemName = charge.itemNameKm === charge.itemNameEn
+                ? charge.itemNameKm
+                : `${charge.itemNameKm} / ${charge.itemNameEn}`;
               return `
                 <tr>
-                  <td>${escapeHtml(charge.itemNameKm)} / ${escapeHtml(charge.itemNameEn)}</td>
+                  <td><span class="badge badge-secondary">${t(`storeCharges.${charge.category}`)}</span><br>
+                    ${escapeHtml(itemName)}</td>
                   <td>${escapeHtml(charge.studentId?.nameKh || charge.studentId?.code || '—')}</td>
                   <td>${escapeHtml(charge.quantity)}</td>
                   <td>${app.formatCurrency(totalCents)}</td>

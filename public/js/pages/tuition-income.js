@@ -241,13 +241,14 @@ export default class TuitionIncomePage {
                 <th>ឯកសណ្ឋាន (Uniforms)</th>
                 <th>សម្ភារៈសិក្សា (Materials)</th>
                 <th>ថ្លៃប្រឡង (Exam Fees)</th>
+                <th>ថ្នាក់បន្ថែម (Extra Classes)</th>
                 <th>ចំណូលសរុប (Total Collected)</th>
                 <th>នៅសល់ (Remaining)</th>
                 <th>សកម្មភាព (Action)</th>
               </tr></thead>
               <tbody>
                 ${visibleClasses.length ? visibleClasses.map(item => this.renderClassBreakdownRow(item)).join('') : `
-                  <tr><td colspan="8" class="text-center text-muted">មិនមានទិន្នន័យ / No class revenue data</td></tr>
+                  <tr><td colspan="9" class="text-center text-muted">មិនមានទិន្នន័យ / No class revenue data</td></tr>
                 `}
               </tbody>
             </table>
@@ -275,9 +276,18 @@ export default class TuitionIncomePage {
             <p class="text-muted">${t('parentPortal.balance')}: ${app.formatCurrency(this.summary.tuitionRemainingCents || 0)}</p>
           </div></article>
           <article class="card"><div class="card-body">
-            <p class="stat-label">${t('storeCharges.storeRevenue')}</p>
-            <strong class="stat-value">${app.formatCurrency(this.summary.storeReceivedCents || 0)}</strong>
-            <p class="text-muted">${t('parentPortal.balance')}: ${app.formatCurrency(this.summary.storeRemainingCents || 0)}</p>
+            <p class="stat-label">${t('storeCharges.otherFeeRevenue')}</p>
+            <strong class="stat-value">${app.formatCurrency(
+              Math.max(0, (this.summary.storeReceivedCents || 0) - (this.summary.extraClassReceivedCents || 0))
+            )}</strong>
+            <p class="text-muted">${t('parentPortal.balance')}: ${app.formatCurrency(
+              Math.max(0, (this.summary.storeRemainingCents || 0) - (this.summary.extraClassRemainingCents || 0))
+            )}</p>
+          </div></article>
+          <article class="card"><div class="card-body">
+            <p class="stat-label">${t('extraClasses.revenue')}</p>
+            <strong class="stat-value">${app.formatCurrency(this.summary.extraClassReceivedCents || 0)}</strong>
+            <p class="text-muted">${t('parentPortal.balance')}: ${app.formatCurrency(this.summary.extraClassRemainingCents || 0)}</p>
           </div></article>
         </section>
 
@@ -367,6 +377,7 @@ export default class TuitionIncomePage {
         <td>${this.renderRevenueCell(item.uniformCollected, item.uniformRemaining)}</td>
         <td>${this.renderRevenueCell(item.materialCollected, item.materialRemaining)}</td>
         <td>${this.renderRevenueCell(item.examCollected, item.examRemaining)}</td>
+        <td>${this.renderRevenueCell(item.extraClassCollected, item.extraClassRemaining)}</td>
         <td><strong>${this.formatRevenue(item.totalCollected)}</strong></td>
         <td><strong>${this.formatRevenue(item.totalRemaining)}</strong></td>
         <td><button type="button" class="btn btn-secondary btn-sm"
@@ -405,6 +416,7 @@ export default class TuitionIncomePage {
         ['Uniforms', item.uniformCollected, item.uniformRemaining],
         ['Study Materials', item.materialCollected, item.materialRemaining],
         ['Exam Fees', item.examCollected, item.examRemaining],
+        ['Extra Classes', item.extraClassCollected, item.extraClassRemaining],
       ];
       const transactions = item.transactions || [];
       return `
@@ -442,7 +454,7 @@ export default class TuitionIncomePage {
                 <tr>
                   <td>${escapeHtml(transaction.date ? new Date(transaction.date).toLocaleDateString() : '—')}</td>
                   <td>${escapeHtml(transaction.studentName || '—')}</td>
-                  <td>${escapeHtml(transaction.sourceCategory || '—')}<br>${escapeHtml(transaction.itemDescription || '—')}</td>
+                  <td>${escapeHtml(transaction.sourceCategory === 'extra_class' ? 'Extra Class' : transaction.sourceCategory || '—')}<br>${escapeHtml(transaction.itemDescription || '—')}</td>
                   <td>${escapeHtml(transaction.assignedByTeacher || '—')}</td>
                   <td>${escapeHtml(this.formatRevenue(transaction.paidAmount))}</td>
                   <td>${escapeHtml(this.formatRevenue(transaction.remainingAmount))}</td>
@@ -518,8 +530,8 @@ export default class TuitionIncomePage {
     const isRejected = request.status === 'rejected';
     const isStoreCharge = request.billingCategory !== 'tuition';
     const categoryLabels = isKh
-      ? { tuition: 'ថ្លៃសិក្សា', uniform: 'ឯកសណ្ឋាន', material: 'សម្ភារៈសិក្សា', exam: 'ថ្លៃប្រឡង' }
-      : { tuition: 'Tuition', uniform: 'Uniform', material: 'Study materials', exam: 'Exam fee' };
+      ? { tuition: 'ថ្លៃសិក្សា', uniform: 'ឯកសណ្ឋាន', material: 'សម្ភារៈសិក្សា', exam: 'ថ្លៃប្រឡង', extra_class: 'ថ្នាក់បន្ថែម' }
+      : { tuition: 'Tuition', uniform: 'Uniform', material: 'Study materials', exam: 'Exam fee', extra_class: 'Extra class' };
     const categoryLabel = categoryLabels[request.billingCategory] || t(`storeCharges.${request.billingCategory}`);
     const itemName = formatDisplayName(request.billingItemNameKm, request.billingItemNameEn);
     const assignedByLabel = isKh ? 'កំណត់ដោយ៖' : 'Assigned by:';

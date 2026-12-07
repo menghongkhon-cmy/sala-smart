@@ -24,7 +24,6 @@ const studentFeeChargeSchema = new mongoose.Schema({
   itemId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'SchoolCatalogItem',
-    required: true,
   },
   itemNameKm: {
     type: String,
@@ -38,8 +37,16 @@ const studentFeeChargeSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    enum: ['uniform', 'material', 'exam'],
+    enum: ['uniform', 'material', 'exam', 'extra_class'],
     required: true,
+  },
+  extraClassId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'ExtraClass',
+  },
+  month: {
+    type: String,
+    match: /^\d{4}-(0[1-9]|1[0-2])$/,
   },
   quantity: {
     type: Number,
@@ -96,5 +103,12 @@ const studentFeeChargeSchema = new mongoose.Schema({
 studentFeeChargeSchema.index({ schoolId: 1, createdAt: -1 });
 studentFeeChargeSchema.index({ studentId: 1, status: 1, createdAt: -1 });
 studentFeeChargeSchema.index({ assignedByTeacherId: 1, createdAt: -1 });
+studentFeeChargeSchema.index(
+  { extraClassId: 1, studentId: 1, month: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { extraClassId: { $type: 'objectId' } },
+  }
+);
 
 module.exports = mongoose.model('StudentFeeCharge', studentFeeChargeSchema);

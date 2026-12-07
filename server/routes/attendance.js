@@ -9,8 +9,9 @@ const Notification = require('../models/Notification');
 const { auth, requireRole, requireOwner } = require('../middleware/auth');
 
 const requireAttendanceManager = requireRole('owner', 'teacher');
-const requireAttendanceViewer = requireRole('owner', 'admin', 'teacher');
 const ALERT_STATUSES = ['absent', 'excused', 'permission'];
+
+router.use(auth, requireAttendanceManager);
 
 async function getAssignedClass(user) {
   if (!user.schoolId) return null;
@@ -76,14 +77,14 @@ async function createOwnerAttendanceReports({ schoolId, classId, date, teacher, 
   return owners.length;
 }
 
-router.get('/monthly', auth, requireAttendanceViewer, getMonthlyAttendance);
+router.get('/monthly', getMonthlyAttendance);
 
 /**
  * GET /api/attendance
  * Get attendance records with filters
  * Query params: classId, date, studentId, month
  */
-router.get('/', auth, async (req, res) => {
+router.get('/', async (req, res) => {
   try {
     const { classId, date, studentId, month } = req.query;
     let filter = {};
@@ -317,10 +318,10 @@ async function saveAttendance(req, res) {
   }
 }
 
-router.post('/', auth, requireAttendanceManager, saveAttendance);
-router.put('/', auth, requireAttendanceManager, saveAttendance);
+router.post('/', saveAttendance);
+router.put('/', saveAttendance);
 
-router.get('/owner-reports', auth, requireOwner, async (req, res) => {
+router.get('/owner-reports', requireOwner, async (req, res) => {
   try {
     if (!req.user.schoolId) {
       return res.status(403).json({ error: 'Your account is not assigned to a school' });
@@ -468,7 +469,7 @@ async function getMonthlyAttendance(req, res) {
  * Get monthly attendance report for a class
  * Query params: classId, month (YYYY-MM)
  */
-router.get('/report', auth, requireAttendanceManager, async (req, res) => {
+router.get('/report', async (req, res) => {
   try {
     const { classId, month } = req.query;
 
@@ -544,7 +545,7 @@ router.get('/report', auth, requireAttendanceManager, async (req, res) => {
  * GET /api/attendance/class/:classId/date/:date
  * Get attendance for a specific class and date (for taking attendance)
  */
-router.get('/class/:classId/date/:date', auth, requireAttendanceManager, async (req, res) => {
+router.get('/class/:classId/date/:date', async (req, res) => {
   try {
     const { classId, date } = req.params;
 
@@ -589,7 +590,7 @@ router.get('/class/:classId/date/:date', auth, requireAttendanceManager, async (
   }
 });
 
-router.post('/notify-parents', auth, requireOwner, async (req, res) => {
+router.post('/notify-parents', requireOwner, async (req, res) => {
   try {
     const { attendanceIds, date, classId } = req.body || {};
     const schoolClassIds = await Class.find({ schoolId: req.user.schoolId }).distinct('_id');

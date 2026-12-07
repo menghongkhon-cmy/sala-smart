@@ -199,7 +199,7 @@ router.post('/pay', auth, requireParent, receivePaymentReceipt, async (req, res)
       return res.status(400).json({ error: 'A payment receipt image is required' });
     }
     if (Boolean(invoiceId) === Boolean(chargeId)) {
-      return res.status(400).json({ error: 'Submit exactly one tuition invoice or store charge ID' });
+      return res.status(400).json({ error: 'Submit exactly one tuition invoice or school fee charge ID' });
     }
     if (invoiceId && !mongoose.Types.ObjectId.isValid(invoiceId)) {
       return res.status(400).json({ error: 'A valid invoice ID is required' });

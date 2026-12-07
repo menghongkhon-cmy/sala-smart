@@ -193,6 +193,14 @@ Visit your Render URL: `https://sala-smart.onrender.com`
 - Printable receipts with sequential numbers
 - Void payments (owner only)
 
+### Extra Classes
+- Owners, admins, and accounting staff can manage classes; teachers can view their assigned classes
+- Create recurring classes with a teacher, schedule, monthly rate, and term duration
+- Enroll students individually or by selecting students from existing school classes
+- Project monthly and term revenue from active enrollments
+- Generate idempotent monthly fee charges that parents can pay by submitting KHQR receipts
+- Review extra-class fees and revenue in Tuition & Fees and Tuition Income reports
+
 ### Attendance
 - Daily attendance by class
 - Three statuses: Present, Permission, Absent
@@ -218,6 +226,7 @@ Visit your Render URL: `https://sala-smart.onrender.com`
 | Classes | Manage | View | View own |
 | Students | Manage | Manage | View own class |
 | Fees | Manage | Manage | No |
+| Extra Classes | Manage | Manage | View assigned |
 | Void payment | Yes | No | No |
 | Attendance | All | All | Own class |
 | Expenses | Manage | Manage | No |
@@ -242,6 +251,9 @@ GET /api/salary               GET /api/salary/staff         POST /api/salary
 POST /api/salary/bulk
 GET/POST /api/classes         PATCH /api/classes/:id
 GET/POST /api/students        GET/PATCH /api/students/:id
+GET/POST /api/extra-classes   PUT /api/extra-classes/:id
+POST /api/extra-classes/:id/enroll   DELETE /api/extra-classes/:id/enroll/:studentId
+POST /api/extra-classes/:id/generate-fees
 GET /api/invoices             POST /api/invoices/generate PATCH /api/invoices/:id
 POST /api/invoices/:id/payments
 GET /api/payments/:id         POST /api/payments/:id/void

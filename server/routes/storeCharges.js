@@ -244,6 +244,7 @@ router.get('/teacher-history', auth, requireRole('teacher'), async (req, res) =>
     const charges = await StudentFeeCharge.find({
       schoolId: req.user.schoolId,
       assignedByTeacherId: req.user._id,
+      category: { $ne: 'extra_class' },
     })
       .populate('studentId', 'code nameKh nameEn')
       .populate('classId', 'name gradeLevel section')

@@ -303,6 +303,44 @@ class ApiClient {
     return this.request('/store-charges/parent');
   }
 
+  // Extra classes and monthly bills
+  async getExtraClasses() {
+    return this.request('/extra-classes');
+  }
+
+  async getExtraClassFees(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/extra-classes/fees${query ? `?${query}` : ''}`);
+  }
+
+  async getExtraClassStudents(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/extra-classes/students${query ? `?${query}` : ''}`);
+  }
+
+  async createExtraClass(data) {
+    return this.request('/extra-classes', { method: 'POST', body: data });
+  }
+
+  async updateExtraClass(id, data) {
+    return this.request(`/extra-classes/${id}`, { method: 'PUT', body: data });
+  }
+
+  async enrollExtraClassStudents(id, data) {
+    return this.request(`/extra-classes/${id}/enroll`, { method: 'POST', body: data });
+  }
+
+  async unenrollExtraClassStudent(id, studentId) {
+    return this.request(`/extra-classes/${id}/enroll/${studentId}`, { method: 'DELETE' });
+  }
+
+  async generateExtraClassFees(id, month) {
+    return this.request(`/extra-classes/${id}/generate-fees`, {
+      method: 'POST',
+      body: { month },
+    });
+  }
+
   async voidPayment(id, reason) {
     return this.request(`/payments/${id}/void`, {
       method: 'POST',

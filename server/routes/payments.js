@@ -58,7 +58,10 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
     const chargeFilter = { schoolId: req.user.schoolId };
     if (month) {
       invoiceFilter.month = month;
-      chargeFilter.createdAt = dateFilter;
+      chargeFilter.$or = [
+        { extraClassId: { $exists: false }, createdAt: dateFilter },
+        { extraClassId: { $exists: true }, month },
+      ];
     }
     const [invoices, requests, charges, payments] = await Promise.all([
       Invoice.find(invoiceFilter)
@@ -150,6 +153,7 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
         uniform: { collectedCents: 0, remainingCents: 0 },
         material: { collectedCents: 0, remainingCents: 0 },
         exam: { collectedCents: 0, remainingCents: 0 },
+        extra_class: { collectedCents: 0, remainingCents: 0 },
       };
       const transactions = [];
 
@@ -158,6 +162,9 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
         if (!categoryTotal) return;
         const paidAmount = Number(charge.paidAmountUsd || 0);
         const remainingAmount = Number(charge.remainingAmountUsd || 0);
+        const itemDescription = charge.itemNameKm === charge.itemNameEn
+          ? charge.itemNameKm || ''
+          : `${charge.itemNameKm || ''}${charge.itemNameEn ? ` / ${charge.itemNameEn}` : ''}`.trim();
         categoryTotal.collectedCents += Math.round(paidAmount * 100);
         categoryTotal.remainingCents += Math.round(remainingAmount * 100);
         transactions.push({
@@ -165,7 +172,7 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
           date: charge.createdAt,
           studentName: charge.studentId?.nameKh || charge.studentId?.nameEn || charge.studentId?.code || '',
           sourceCategory: charge.category,
-          itemDescription: `${charge.itemNameKm || ''}${charge.itemNameEn ? ` / ${charge.itemNameEn}` : ''}`.trim(),
+          itemDescription,
           assignedByTeacher: charge.assignedByTeacherId?.name || '',
           paidAmount,
           remainingAmount,
@@ -186,6 +193,9 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
         if (!belongsToClass) return;
         const isTuition = Boolean(invoice);
         const category = isTuition ? 'tuition' : charge.category;
+        const chargeDescription = charge && charge.itemNameKm === charge.itemNameEn
+          ? charge.itemNameKm || ''
+          : `${charge?.itemNameKm || ''}${charge?.itemNameEn ? ` / ${charge.itemNameEn}` : ''}`.trim();
         const remainingAmount = isTuition
           ? centsToUsd(Math.max(
             0,
@@ -202,7 +212,7 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
           sourceCategory: category,
           itemDescription: isTuition
             ? `Tuition${invoice.month ? ` - ${invoice.month}` : ''} (${invoice.number || ''})`
-            : `${charge.itemNameKm || ''}${charge.itemNameEn ? ` / ${charge.itemNameEn}` : ''}`.trim(),
+            : chargeDescription,
           assignedByTeacher: charge?.assignedByTeacherId?.name || '',
           paidAmount: centsToUsd(payment.amountCents),
           remainingAmount,
@@ -216,6 +226,8 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
       const materialRemainingCents = categoryTotals.material.remainingCents;
       const examCollectedCents = categoryTotals.exam.collectedCents;
       const examRemainingCents = categoryTotals.exam.remainingCents;
+      const extraClassCollectedCents = categoryTotals.extra_class.collectedCents;
+      const extraClassRemainingCents = categoryTotals.extra_class.remainingCents;
       const tuitionCollected = centsToUsd(tuitionCollectedCents);
       const tuitionRemaining = centsToUsd(tuitionRemainingCents);
       const uniformCollected = centsToUsd(uniformCollectedCents);
@@ -240,11 +252,15 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
         materialRemaining,
         examCollected,
         examRemaining,
+        extraClassCollected: centsToUsd(extraClassCollectedCents),
+        extraClassRemaining: centsToUsd(extraClassRemainingCents),
         totalCollected: centsToUsd(
-          tuitionCollectedCents + uniformCollectedCents + materialCollectedCents + examCollectedCents
+          tuitionCollectedCents + uniformCollectedCents + materialCollectedCents
+          + examCollectedCents + extraClassCollectedCents
         ),
         totalRemaining: centsToUsd(
-          tuitionRemainingCents + uniformRemainingCents + materialRemainingCents + examRemainingCents
+          tuitionRemainingCents + uniformRemainingCents + materialRemainingCents
+          + examRemainingCents + extraClassRemainingCents
         ),
         transactions,
       };
@@ -267,6 +283,15 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
       ),
       0
     );
+    const extraClassReceivedCents = charges
+      .filter(charge => charge.category === 'extra_class')
+      .reduce((sum, charge) => sum + Math.round((charge.paidAmountUsd || 0) * 100), 0);
+    const extraClassRemainingCents = charges
+      .filter(charge => charge.category === 'extra_class')
+      .reduce((sum, charge) => sum + Math.max(
+        0,
+        Math.round((charge.totalAmountUsd - (charge.paidAmountUsd || 0)) * 100)
+      ), 0);
     const rows = requests.map(request => {
       const invoice = request.invoiceId || {};
       const charge = request.studentFeeChargeId || {};
@@ -316,6 +341,8 @@ router.get('/admin/overview', auth, requireRole('owner', 'admin', 'accountant'),
         tuitionRemainingCents,
         storeReceivedCents,
         storeRemainingCents,
+        extraClassReceivedCents,
+        extraClassRemainingCents,
         pendingRequestCount: requests.filter(request => request.status === 'pending').length,
       },
       requests: rows,

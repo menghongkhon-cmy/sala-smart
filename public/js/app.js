@@ -104,6 +104,7 @@ export const app = {
         classes: { view: true, create: true, edit: true, delete: true },
         students: { view: true, create: true, edit: true, delete: true },
         fees: { view: true, generate: true, payment: true, void: true },
+        extraClasses: { view: true, manage: true },
         tuitionIncome: { view: true },
         schoolCatalog: { view: true },
         attendance: { view: true, create: true, edit: true, allClasses: true },
@@ -117,9 +118,10 @@ export const app = {
         classes: { view: true, create: true, edit: true, delete: false },
         students: { view: true, create: true, edit: true, delete: false },
         fees: { view: true, generate: true, payment: true, void: false },
+        extraClasses: { view: true, manage: true },
         tuitionIncome: { view: true },
         schoolCatalog: { view: true },
-        attendance: { view: true, create: false, edit: false, allClasses: true },
+        attendance: { view: false, create: false, edit: false, allClasses: false },
         expenses: { view: true, create: true, edit: true, delete: false },
         users: { view: true, create: true, edit: false, delete: false },
         salary: { view: true },
@@ -130,6 +132,7 @@ export const app = {
         classes: { view: true, create: true, edit: true, delete: false },
         students: { view: false, create: false, edit: false, delete: false },
         fees: { view: false, generate: false, payment: false, void: false },
+        extraClasses: { view: true, manage: true },
         attendance: { view: false, create: false, edit: false, allClasses: false },
         expenses: { view: false, create: false, edit: false, delete: false },
         users: { view: false, create: false, edit: false, delete: false },
@@ -142,6 +145,7 @@ export const app = {
         classes: { view: true, create: false, edit: false, delete: false, ownOnly: true },
         students: { view: true, create: false, edit: false, delete: false, ownClassOnly: true },
         fees: { view: false, generate: false, payment: false, void: false },
+        extraClasses: { view: true, manage: false },
         teacherCharges: { view: true },
         attendance: { view: true, create: true, edit: true, allClasses: false, ownClassOnly: true },
         expenses: { view: false, create: false, edit: false, delete: false },
@@ -174,6 +178,10 @@ export const app = {
     if (typeof perm === 'boolean') return perm;
     if (typeof perm === 'object') return perm[action] === true;
     return false;
+  },
+
+  canAccessAttendance() {
+    return ['owner', 'teacher'].includes(this.user?.role);
   },
 
   // Check if teacher can access specific class
@@ -221,10 +229,11 @@ export const app = {
       classes: this.can('classes', 'view'),
       students: this.can('students', 'view'),
       fees: this.can('fees', 'view'),
+      'extra-classes': this.can('extraClasses', 'view'),
       'tuition-income': this.can('tuitionIncome', 'view'),
       'school-catalog': this.can('schoolCatalog', 'view'),
       'teacher-charges': this.can('teacherCharges', 'view'),
-      attendance: this.can('attendance', 'view'),
+      attendance: this.canAccessAttendance() && this.can('attendance', 'view'),
       score: this.can('score', 'view'),
       expenses: this.can('expenses', 'view'),
       users: this.can('users', 'view'),
@@ -412,7 +421,7 @@ export const app = {
 
   // Setup navigation guards
   setupNavigation() {
-    const pages = ['dashboard', 'classes', 'students', 'fees', 'tuition-income', 'school-catalog', 'teacher-charges', 'attendance', 'score', 'expenses', 'users', 'parent-portal', 'salary', 'messages', 'profile'];
+    const pages = ['dashboard', 'classes', 'students', 'fees', 'extra-classes', 'tuition-income', 'school-catalog', 'teacher-charges', 'attendance', 'score', 'expenses', 'users', 'parent-portal', 'salary', 'messages', 'profile'];
     pages.forEach((page) => {
       const renderPage = ({ params, query }) => this.renderPage(page, { ...params, query });
       router.addRoute(`/${page}`, renderPage);
@@ -437,6 +446,7 @@ export const app = {
         classes: 'classes',
         students: 'students',
         fees: 'fees',
+        'extra-classes': 'extraClasses',
         'tuition-income': 'tuitionIncome',
         'school-catalog': 'schoolCatalog',
         'teacher-charges': 'teacherCharges',
@@ -450,6 +460,10 @@ export const app = {
       };
 
       const permission = pagePermissions[page];
+      if (page === 'attendance' && !this.canAccessAttendance()) {
+        toast.error(t('auth.unauthorized'));
+        return this.can('tuitionIncome', 'view') ? '/tuition-income' : this.getDefaultPage();
+      }
       if (permission && !this.can(permission, 'view')) {
         toast.error(t('auth.unauthorized'));
         return this.getDefaultPage();
@@ -490,6 +504,11 @@ export const app = {
 
   // Render page
   async renderPage(pageName, params = {}) {
+    if (pageName === 'attendance' && !this.canAccessAttendance()) {
+      router.navigate(this.can('tuitionIncome', 'view') ? '/tuition-income' : this.getDefaultPage());
+      return;
+    }
+
     const PageClass = await this.loadPage(pageName);
     if (!PageClass) return;
 
@@ -522,6 +541,7 @@ export const app = {
       classes: t('nav.classes'),
       students: t('nav.students'),
       fees: t('nav.fees'),
+      'extra-classes': t('nav.extraClasses'),
       'tuition-income': t('nav.tuitionIncome'),
       'school-catalog': t('nav.schoolCatalog'),
       'teacher-charges': t('nav.teacherCharges'),
